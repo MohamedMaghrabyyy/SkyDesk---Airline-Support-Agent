@@ -1528,7 +1528,7 @@ To get `expected`: make a fresh database, run `official_changes`, take a snapsho
 
 **Crashes:** if OpenAI fails a call (for example its safety filter flagging an ordinary task), the task is played once more from a fresh database. If it fails again, or if our own code raises (never retried), the conversation counts as crashed: left out of the pass rates and shown in its own column.
 
-**Lesson from the first baseline (2026-12-10):** an internet outage crashed every task from the middle of run 2, then a LangFuse timeout stopped the program, and nothing was saved because results were only written at the end. Before rerunning: save after every task and add `--resume`, make the LangFuse lookups non-fatal, and make connection errors wait and retry, stopping the run cleanly after a few in a row.
+**Lesson from the first baseline (2026-12-10):** an internet outage crashed every task from the middle of run 2, then a LangFuse timeout stopped the program, and nothing was saved because results were only written at the end. Before rerunning: save after every task and add `--resume`, make the LangFuse lookups non-fatal, and make connection errors wait and retry, stopping the run cleanly after a few in a row. All three are done: a connection error (`APIConnectionError`, incl. timeouts) replays the task from a fresh DB after waiting 30, 60, 120, then 240 s (`OFFLINE_WAITS` in `run.py`), without using up the one normal retry; if it still can't connect, the run stops with exit code 1, that task is not saved, and `--resume` picks it up.
 
 **Check:** write down the two numbers from 7.2. This is your baseline, and it's supposed to look bad.
 

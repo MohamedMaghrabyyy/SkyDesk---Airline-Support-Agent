@@ -26,6 +26,10 @@ Where the results go:
 
   The setup (tasks, runs, rules, note) comes from the file. Finished runs and saved tasks
   are skipped; the rest are played and added to the same LangFuse experiments.
+
+If OpenAI can't be reached (internet down), a task waits and is played again from a fresh
+database, waiting longer each time (OFFLINE_WAITS). If it still can't connect, the run
+stops cleanly: that task is not saved, and --resume plays it once the internet is back.
 """
 import skydesk.config  # noqa: F401  (loads .env first)
 
@@ -40,7 +44,7 @@ from pathlib import Path
 
 from langfuse import get_client, observe, propagate_attributes
 from langfuse.openai import OpenAI
-from openai import APIError
+from openai import APIConnectionError, APIError
 from sqlalchemy import text
 
 from customer import customer_caller, run_conversation, script_of
@@ -56,6 +60,11 @@ ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "data" / "runs"
 RESULTS_TABLE = ROOT / "experiments" / "results.md"
 DATASETS = {False: "skydesk-build-30", True: "skydesk-held-out-20"}
+OFFLINE_WAITS = (30, 60, 120, 240)  # seconds to wait before each replay when OpenAI can't be reached
+
+
+class Offline(Exception):
+    """OpenAI couldn't be reached even after every wait in OFFLINE_WAITS: stop the run."""
 
 
 def allowed_ids(final: bool) -> list[str]:
@@ -99,13 +108,18 @@ def run_one(task: dict, admin, engine, user_id: str, client, rules: str, session
     message), the task is played once more from a fresh database. If it still fails, or if
     our own code raises, the result is "crashed": left out of the pass rates and counted on
     its own. Our own bugs are never retried, so they stay visible.
+
+    A connection error (no internet, timeout) is not the task's fault: it doesn't use up
+    that one retry. The task waits and is played again, up to len(OFFLINE_WAITS) times;
+    if OpenAI is still unreachable it raises Offline, and the run stops.
     """
     with policy_checks(on=True):  # the answer key always follows the rules
         expected = expected_snapshot(admin, engine, task, user_id)
     result = {"task_id": task["id"], "session_id": session_id,
               "should_act": bool(official_changes(task)), "error": None, "retried": False,
               "transcript": [], "messages": []}
-    for attempt in (1, 2):
+    waits, retried = list(OFFLINE_WAITS), False
+    while True:
         fresh_database(admin, engine)
         known_ids = payment_ids(engine, user_id)
         result["error"], result["transcript"], result["messages"] = None, [], []
@@ -114,12 +128,23 @@ def run_one(task: dict, admin, engine, user_id: str, client, rules: str, session
                 result["transcript"], result["messages"] = play(task, engine, user_id, client,
                                                                 result["session_id"])
             break
+        except APIConnectionError as error:  # can't reach OpenAI: wait, then replay the task
+            if not waits:
+                raise Offline(f"task {task['id']}: OpenAI still unreachable after waiting "
+                              f"{sum(OFFLINE_WAITS)}s ({type(error).__name__})") from error
+            wait = waits.pop(0)
+            tries = len(OFFLINE_WAITS) - len(waits)
+            print(f"    task {task['id']}: can't reach OpenAI ({type(error).__name__}); waiting "
+                  f"{wait}s, then playing it again ({tries}/{len(OFFLINE_WAITS)})", flush=True)
+            time.sleep(wait)
+            result["session_id"] = f"{session_id}:reconnect{tries}"
         except APIError as error:  # OpenAI's side: try the whole task once more
             result["error"] = traceback.format_exc(limit=3)
-            if attempt == 1:
-                print(f"    task {task['id']}: OpenAI error ({error}); playing it again", flush=True)
-                result["retried"] = True
-                result["session_id"] = session_id + ":retry"
+            if retried:
+                break
+            print(f"    task {task['id']}: OpenAI error ({error}); playing it again", flush=True)
+            retried = result["retried"] = True
+            result["session_id"] = session_id + ":retry"
         except Exception:  # our own bug: no retry, record it and go on with the run
             result["error"] = traceback.format_exc(limit=3)
             break
@@ -129,6 +154,14 @@ def run_one(task: dict, admin, engine, user_id: str, client, rules: str, session
     result["said_ok"] = said_everything(task, result["transcript"])
     result["passed"] = not result["crashed"] and passed(task, result["transcript"], actual, expected)
     return result
+
+
+def shown(path: Path) -> str:
+    """The path as the user would type it from the project folder."""
+    try:
+        return path.resolve().relative_to(ROOT).as_posix()
+    except ValueError:  # outside the project
+        return str(path)
 
 
 def completed(results: list[dict]) -> list[dict]:
@@ -380,11 +413,19 @@ def main() -> None:
             print(f"run {run}: {len(saved_ids)} tasks saved before, playing the other {len(todo)}",
                   flush=True)
 
+        offline = []  # the Offline error, once OpenAI is unreachable for good
+
         def task_fn(*, item, **kwargs):
             task = tasks[item.input["task_id"]]
+            if offline:  # LangFuse goes on to the next task after an error; skip them all
+                raise Offline("run stopped: OpenAI was unreachable")
             session_id = f"eval:{stamp}:{args.rules}:run{run}:task{task['id']}{suffix}"
-            result = run_one(task, admin, engine, customer_of(task, user_ids), client,
-                             args.rules, session_id)
+            try:
+                result = run_one(task, admin, engine, customer_of(task, user_ids), client,
+                                 args.rules, session_id)
+            except Offline as error:  # not saved: --resume plays this task again
+                offline.append(error)
+                raise
             result["run"] = run
             result["trace_id"] = get_client().get_current_trace_id()  # for DeepEval's scores
             results.append(result)
@@ -406,7 +447,8 @@ def main() -> None:
 
         def score_run(**kwargs):
             # LangFuse passes only this call's tasks; after a resume the run has more.
-            return run_scores(results)
+            # A stopped run gets no run scores yet: --resume adds them when it's whole.
+            return [] if offline else run_scores(results)
 
         if todo:  # the same run_name puts a resumed run's tasks in the same LangFuse experiment
             experiment = get_client().run_experiment(
@@ -420,6 +462,17 @@ def main() -> None:
             )
             state["experiment_urls"][str(run)] = experiment.experiment_url
             save(out, state)
+        if offline:
+            print(f"\nSTOPPED: {offline[0]}.\n{len(state['results'])} tasks are saved in {out}. "
+                  f"When the internet is back, finish the run with:\n\n"
+                  f"    python evals/run.py --resume {shown(out)}\n", flush=True)
+            try:
+                get_client().flush()
+            except Exception as error:
+                print(f"LangFuse flush failed ({error})", flush=True)
+            engine.dispose()
+            admin.dispose()
+            raise SystemExit(1)
         url = state["experiment_urls"].get(str(run))
         session_costs = costs([r["session_id"] for r in results])
         for r in results:
