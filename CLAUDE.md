@@ -4,13 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-SkyDesk is an airline support chatbot ("Luna") for a fake airline, built on the tau2-bench airline domain. `docs/design.md` is the full design doc and phased roadmap. **Phase 0 (setup) is done; next is Phase 1 (load the data).** In place: venv, `pyproject.toml`, packages (`requirements.txt`), `.env` + `src/skydesk/config.py`, Postgres via `docker-compose.yml`, the 9 empty tables from `sql/schema.sql`, OpenAI tool calling verified with `scripts/test_luna.py`, and the tau2-bench files in `benchmark/`. No app code and no rows loaded yet. The folder layout from section 9 exists (empty folders hold a `.gitkeep`, which can be deleted once a real file is added). `frontend/` and `benchmark/` are created later by their own steps (Vite in Phase 5, data copy in Phase 0 Step 12).
+SkyDesk is an airline support chatbot ("Luna") for a fake airline, built on the tau2-bench airline domain. `docs/design.md` is the full design doc and phased roadmap. **Phases 0 (setup) and 1 (load the data) are done; next is Phase 2 (the tools).** `airline_clean` exists as the test snapshot. In place: venv, `pyproject.toml`, packages (`requirements.txt`), `.env` + `src/skydesk/config.py`, Postgres via `docker-compose.yml`, the 9 tables from `sql/schema.sql` filled by `scripts/load_data.py` (counts match the doc), OpenAI tool calling verified with `scripts/test_luna.py`, and the tau2-bench files in `benchmark/`. No app code yet. The folder layout from section 9 exists (empty folders hold a `.gitkeep`, which can be deleted once a real file is added). `frontend/` and `benchmark/` are created later by their own steps (Vite in Phase 5, data copy in Phase 0 Step 12).
 
 Before building anything, find the current phase in `docs/design.md` section 8 and follow its steps in order. Each step has a **Check** that must pass before moving on. The doc contains the exact code for `rules.py`, the tool schemas, the confirmation guard, the agent loop, auth, the data loader and the eval harness: use it as written rather than redesigning it.
 
 ## Stack
 
-Python 3.12, FastAPI, PostgreSQL 17 in Docker, SQLAlchemy engine with raw `text()` queries, dataclasses/dicts (**no Pydantic models**), `pyjwt` + `argon2-cffi` auth, OpenAI Chat Completions with native tool calling (`gpt-6-luna`), LangFuse tracing, DeepEval, React (Vite) frontend. No RAG, no agent frameworks, no multi-agent.
+Python 3.12, FastAPI, PostgreSQL 17 in Docker, SQLAlchemy engine with raw `text()` queries, dataclasses/dicts (**no Pydantic models**), `pyjwt` + `argon2-cffi` auth, OpenAI Chat Completions with native tool calling (`gpt-6-luna`; the fake customer and DeepEval judge use `JUDGE_MODEL`, also `gpt-6-luna` by the user's choice, to keep costs low), LangFuse tracing, DeepEval, React (Vite) frontend. No RAG, no agent frameworks, no multi-agent.
 
 ## Commands (once Phase 0 is set up)
 

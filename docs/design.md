@@ -44,7 +44,7 @@ Customer -> login -> FastAPI -> Luna <-> tools -> Postgres
 | Data types | Dataclasses and dictionaries. No Pydantic models. |
 | Login and sign-up | Email + password, JWT tokens (`pyjwt`), hashed passwords (`argon2-cffi`) |
 | Agent | `gpt-6-luna`, Chat Completions, native tool calling |
-| Fake customer + judge | A stronger model, such as `gpt-6.1-terra` |
+| Fake customer + judge | `gpt-6-luna` too, to keep costs low (a stronger model would be fairer; switch `JUDGE_MODEL` if budget allows) |
 | Agent tests | The official test cases + DeepEval |
 | Tracing | LangFuse |
 | Frontend | React, login page + chat page |
@@ -828,7 +828,7 @@ VALUES (:card_id, :user_id, 'credit_card', NULL, '4242'),
 
 ```text
 fresh database
-   -> a strong LLM plays the customer, following the test's script
+   -> another LLM (`JUDGE_MODEL`) plays the customer, following the test's script
    -> your agent handles the whole conversation
    -> compare the database with what it should look like
    -> DeepEval judges the conversation
@@ -864,6 +864,8 @@ Your code decides, not an LLM. A test passes if both are true:
 Tool correctness only looks at the six tools that change data. Looking something up twice isn't a mistake, but cancelling the wrong thing is.
 
 Except for tool correctness, these are another LLM's opinion. Use them to find problems, and trust the pass rate as your score.
+
+**The judge and the fake customer use `gpt-6-luna`, the same model as Luna, to keep costs low.** Two side effects to watch: a model grading itself tends to be too kind, and a weaker customer drifts off script more often. Read the judge's reasons before trusting them, and when a test fails, check first whether the customer or Luna went wrong. Mention this in the README.
 
 ### 7.4 Experiments
 
@@ -973,7 +975,7 @@ LANGFUSE_SECRET_KEY=
 LANGFUSE_BASE_URL=
 JWT_SECRET=
 DEMO_PASSWORD=
-JUDGE_MODEL=gpt-6.1-terra
+JUDGE_MODEL=gpt-6-luna
 POSTGRES_USER=skydesk
 POSTGRES_PASSWORD=
 DATABASE_URL=postgresql+psycopg://skydesk:PASSWORD@localhost:5432/airline
@@ -1496,7 +1498,7 @@ To get `expected`: make a fresh database, run `official_changes`, take a snapsho
 
 **Step 4. Turn the rules on** and run the 30 again. That's Experiment 1. Write half a page in `experiments/rules.md`, with one conversation where Luna broke a rule and the code caught it.
 
-**Step 5. Add DeepEval.** Save this in `evals/agent_test.py`. It records every step, then asks the stronger model to judge the conversation:
+**Step 5. Add DeepEval.** Save this in `evals/agent_test.py`. It records every step, then asks `JUDGE_MODEL` to judge the conversation:
 
 ```python
 import json
