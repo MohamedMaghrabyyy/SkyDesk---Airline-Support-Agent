@@ -1,0 +1,54 @@
+from datetime import datetime, timedelta
+
+NOW = datetime(2024, 5, 15, 15, 0)
+EXTRA_BAG_FEE = 50
+INSURANCE_FEE = 30
+TAKEN_OFF = {"flying", "landed"}
+
+
+def paid_bags(membership: str, cabin: str, passengers: int, total_bags: int) -> int:
+    free_each = (
+        {"regular": 0, "silver": 1, "gold": 2}[membership]
+        + {"basic_economy": 0, "economy": 1, "business": 2}[cabin]
+    )
+    return max(0, total_bags - free_each * passengers)
+
+
+def check_cancel(reservation: dict, flight_statuses: list[str], reason: str) -> None:
+    if TAKEN_OFF & set(flight_statuses):
+        raise ValueError("Part of this trip was already flown. Transfer to a human.")
+    allowed = (
+        NOW - reservation["created_at"] <= timedelta(hours=24)
+        or "cancelled" in flight_statuses
+        or reservation["cabin"] == "business"
+        or (reservation["insurance"] and reason in {"health", "weather"})
+    )
+    if not allowed:
+        raise ValueError(
+            "Not allowed: booked over 24 hours ago, not cancelled by the airline, not business, "
+            "and no insurance that covers this reason."
+        )
+
+
+def check_route(origin: str, destination: str, trip_type: str, legs: list[tuple[str, str]]) -> None:
+    connected = all(first[1] == second[0] for first, second in zip(legs, legs[1:]))
+    end = origin if trip_type == "round_trip" else destination
+    stops = {leg[1] for leg in legs}
+    if not (legs and connected and legs[0][0] == origin and legs[-1][1] == end
+            and destination in stops):
+        raise ValueError(f"These flights don't make a {trip_type} from {origin} to {destination}.")
+
+
+def split_payment(total: int, methods: list[dict]) -> list[tuple[str, int]]:
+    kinds = [method["source"] for method in methods]
+    if kinds.count("certificate") > 1 or kinds.count("credit_card") > 1 or kinds.count("gift_card") > 3:
+        raise ValueError("At most 1 certificate, 1 credit card and 3 gift cards per booking.")
+    payments = []
+    for method in methods:
+        amount = total if method["balance"] is None else min(total, int(method["balance"]))
+        if amount > 0:
+            payments.append((method["payment_id"], amount))
+            total -= amount
+    if total > 0:
+        raise ValueError(f"These payment methods are ${total} short.")
+    return payments

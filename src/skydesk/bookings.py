@@ -1,0 +1,552 @@
+"""The tools: everything the airline can do, as plain Python functions.
+
+Every tool takes (engine, user_id, ...) first. In Phase 3, make_tools() fills those two in
+for the logged-in customer, so Luna only ever passes the remaining arguments and can never
+choose whose data she sees. Another customer's booking simply looks like "not found".
+
+A disallowed request raises ValueError("<plain reason>"); run_tool turns that into
+{"error": ...} for Luna to explain.
+
+The six write tools also take save=True. With save=False they do every check and every
+calculation inside a transaction, then roll it back: that's the preview the customer
+confirms in Phase 3. Luna never sees `save`; it isn't in the tool schemas.
+"""
+import secrets
+import string
+from contextlib import contextmanager
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
+
+from sqlalchemy import text
+
+from skydesk.rules import (
+    EXTRA_BAG_FEE,
+    INSURANCE_FEE,
+    NOW,
+    TAKEN_OFF,
+    check_cancel,
+    check_route,
+    paid_bags,
+    split_payment,
+)
+
+
+# ---------- helpers ----------
+
+def plain(value):
+    """Turn database values into JSON-friendly ones: Decimal -> number, dates -> text."""
+    if isinstance(value, dict):
+        return {key: plain(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [plain(item) for item in value]
+    if isinstance(value, Decimal):
+        return int(value) if value == value.to_integral_value() else float(value)
+    if isinstance(value, (date, datetime, time)):
+        return value.isoformat()
+    return value
+
+
+def parse_date(value: str) -> date:
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise ValueError(f"'{value}' is not a date. Use YYYY-MM-DD.") from None
+
+
+def find_reservation(connection, user_id: str, reservation_id: str) -> tuple[dict, list[str]]:
+    """One of this customer's bookings, plus the status of each of its flights.
+
+    Returns raw database values (datetime, Decimal) so rules.py can use them.
+    The write tools in Step 3 reuse this.
+    """
+    row = connection.execute(
+        text("SELECT * FROM reservations WHERE reservation_id = :rid AND user_id = :uid"),
+        {"rid": reservation_id, "uid": user_id},
+    ).mappings().first()
+    if row is None:  # also when it exists but belongs to someone else
+        raise ValueError(f"Booking {reservation_id} not found.")
+    reservation = dict(row)
+    reservation["flights"] = [dict(flight) for flight in connection.execute(text("""
+        SELECT rf.position, rf.flight_number, f.origin, f.destination, rf.date, rf.price,
+               fd.status
+        FROM reservation_flights rf
+        JOIN flights f USING (flight_number)
+        JOIN flight_dates fd USING (flight_number, date)
+        WHERE rf.reservation_id = :rid
+        ORDER BY rf.position
+    """), {"rid": reservation_id}).mappings()]
+    reservation["passengers"] = [dict(person) for person in connection.execute(text(
+        "SELECT first_name, last_name, dob FROM passengers "
+        "WHERE reservation_id = :rid ORDER BY position"
+    ), {"rid": reservation_id}).mappings()]
+    reservation["payments"] = [dict(payment) for payment in connection.execute(text(
+        "SELECT payment_id, amount FROM payments WHERE reservation_id = :rid ORDER BY position"
+    ), {"rid": reservation_id}).mappings()]
+    statuses = [flight["status"] for flight in reservation["flights"]]
+    return reservation, statuses
+
+
+# ---------- the read-only tools ----------
+
+def get_my_profile(engine, user_id: str) -> dict:
+    with engine.connect() as connection:
+        user = connection.execute(
+            text("SELECT user_id, first_name, last_name, email, dob, membership, saved_passengers "
+                 "FROM users WHERE user_id = :uid"),
+            {"uid": user_id},
+        ).mappings().first()
+        if user is None:
+            raise ValueError("Customer not found.")
+        methods = connection.execute(
+            text("SELECT payment_id, source, balance, last_four FROM payment_methods "
+                 "WHERE user_id = :uid ORDER BY payment_id"),
+            {"uid": user_id},
+        ).mappings()
+        bookings = connection.execute(
+            text("SELECT reservation_id FROM reservations WHERE user_id = :uid "
+                 "ORDER BY created_at"),
+            {"uid": user_id},
+        ).scalars()
+        return plain({
+            **user,
+            "payment_methods": [dict(method) for method in methods],
+            "reservation_ids": list(bookings),
+        })
+
+
+def get_reservation(engine, user_id: str, reservation_id: str) -> dict:
+    with engine.connect() as connection:
+        reservation, _ = find_reservation(connection, user_id, reservation_id)
+    return plain(reservation)
+
+
+BOOKABLE = text("""
+    SELECT f.flight_number, f.origin, f.destination, fd.date,
+           f.departs_at, f.arrives_at, f.arrives_next_day,
+           s.cabin, s.available, s.price
+    FROM flights f
+    JOIN flight_dates fd USING (flight_number)
+    JOIN seats s USING (flight_number, date)
+    WHERE fd.status = 'available'
+      AND fd.date IN (:day, :next_day)
+      AND (f.origin = :origin OR f.destination = :destination)
+    ORDER BY f.departs_at, f.flight_number, s.cabin
+""")
+
+
+def search_flights(engine, user_id: str, origin: str, destination: str, date: str) -> dict:
+    day = parse_date(date)
+    origin, destination = origin.upper(), destination.upper()
+    with engine.connect() as connection:
+        rows = connection.execute(BOOKABLE, {
+            "day": day, "next_day": day + timedelta(days=1),
+            "origin": origin, "destination": destination,
+        }).mappings()
+        flights = {}  # (flight_number, date) -> one flight with its cabins
+        for row in rows:
+            flight = flights.setdefault((row["flight_number"], row["date"]), {
+                "flight_number": row["flight_number"],
+                "origin": row["origin"],
+                "destination": row["destination"],
+                "date": row["date"],
+                "departs_at": row["departs_at"],
+                "arrives_at": row["arrives_at"],
+                "arrives_next_day": row["arrives_next_day"],
+                "cabins": {},
+            })
+            flight["cabins"][row["cabin"]] = {"seats_left": row["available"], "price": row["price"]}
+
+    direct = [
+        flight for flight in flights.values()
+        if flight["origin"] == origin and flight["destination"] == destination
+        and flight["date"] == day
+    ]
+    one_stop = []
+    for first in flights.values():
+        if first["origin"] != origin or first["date"] != day or first["destination"] == destination:
+            continue
+        # if the first flight lands after midnight, the second one leaves the next day
+        second_day = day + timedelta(days=1) if first["arrives_next_day"] else day
+        for second in flights.values():
+            if (second["origin"] == first["destination"] and second["destination"] == destination
+                    and second["date"] == second_day and second["departs_at"] > first["arrives_at"]):
+                one_stop.append([first, second])
+    return plain({"direct": direct, "one_stop": one_stop})
+
+
+def get_flight_status(engine, user_id: str, flight_number: str, date: str) -> dict:
+    with engine.connect() as connection:
+        status = connection.execute(
+            text("SELECT status FROM flight_dates WHERE flight_number = :number AND date = :day"),
+            {"number": flight_number.upper(), "day": parse_date(date)},
+        ).scalar()
+    if status is None:
+        raise ValueError(f"Flight {flight_number} doesn't fly on {date}.")
+    return {"flight_number": flight_number.upper(), "date": date, "status": status}
+
+
+def add_numbers(engine, user_id: str, numbers: list[float]) -> dict:
+    total = round(sum(Decimal(str(number)) for number in numbers), 2)
+    return {"total": plain(total)}
+
+
+# ---------- helpers for the write tools ----------
+
+CABINS = ("basic_economy", "economy", "business")
+
+
+@contextmanager
+def transaction(engine, save: bool):
+    """One database transaction: kept if save is True, rolled back (a preview) if not."""
+    with engine.connect() as connection:
+        trans = connection.begin()
+        try:
+            yield connection
+        except Exception:
+            trans.rollback()
+            raise
+        if save:
+            trans.commit()
+        else:
+            trans.rollback()
+
+
+def active_reservation(connection, user_id: str, reservation_id: str) -> tuple[dict, list[str]]:
+    reservation, statuses = find_reservation(connection, user_id, reservation_id)
+    if reservation["status"] == "cancelled":
+        raise ValueError(f"Booking {reservation_id} is already cancelled.")
+    return reservation, statuses
+
+
+def membership_of(connection, user_id: str) -> str:
+    return connection.execute(
+        text("SELECT membership FROM users WHERE user_id = :uid"), {"uid": user_id}
+    ).scalar_one()
+
+
+def payment_method(connection, user_id: str, payment_id: str) -> dict:
+    """One of this customer's payment methods, locked until the transaction ends."""
+    row = connection.execute(
+        text("SELECT payment_id, source, balance FROM payment_methods "
+             "WHERE payment_id = :pid AND user_id = :uid FOR UPDATE"),
+        {"pid": payment_id, "uid": user_id},
+    ).mappings().first()
+    if row is None:
+        raise ValueError(f"Payment method {payment_id} not found.")
+    return dict(row)
+
+
+def add_payment(connection, reservation_id: str, payment_id: str, amount: int) -> None:
+    """Append a payment (or a refund, if negative). Payments are never edited."""
+    connection.execute(text("""
+        INSERT INTO payments (reservation_id, position, payment_id, amount)
+        SELECT :rid, COALESCE(MAX(position), 0) + 1, :pid, :amount
+        FROM payments WHERE reservation_id = :rid
+    """), {"rid": reservation_id, "pid": payment_id, "amount": amount})
+
+
+def change_balance(connection, payment_id: str, change) -> None:
+    """Add to (or take from) a gift card or certificate. Credit cards have no balance."""
+    connection.execute(
+        text("UPDATE payment_methods SET balance = balance + :change "
+             "WHERE payment_id = :pid AND balance IS NOT NULL"),
+        {"pid": payment_id, "change": change},
+    )
+
+
+def charge_for_change(connection, user_id: str, reservation_id: str, payment_id: str,
+                      amount: int) -> None:
+    """Pay for (amount > 0) or refund (amount < 0) a change: one gift card or credit card."""
+    method = payment_method(connection, user_id, payment_id)
+    if method["source"] == "certificate":
+        raise ValueError("A certificate can't pay for changes. Use a gift card or credit card.")
+    if method["source"] == "gift_card" and amount > method["balance"]:
+        raise ValueError(f"Gift card {payment_id} has only ${plain(method['balance'])}.")
+    if amount != 0:
+        change_balance(connection, payment_id, -amount)
+        add_payment(connection, reservation_id, payment_id, amount)
+
+
+def flight_legs(connection, flights: list[dict]) -> list[tuple[str, str]]:
+    """(origin, destination) of each flight, to check the route."""
+    legs = []
+    for flight in flights:
+        leg = connection.execute(
+            text("SELECT origin, destination FROM flights WHERE flight_number = :number"),
+            {"number": flight["flight_number"]},
+        ).first()
+        if leg is None:
+            raise ValueError(f"Flight {flight['flight_number']} doesn't exist.")
+        legs.append(tuple(leg))
+    return legs
+
+
+def seat_price(connection, flight_number: str, day: date, cabin: str, passengers: int) -> int:
+    """Today's price of one seat. Seats rows only exist for flights that can still be booked."""
+    row = connection.execute(
+        text("SELECT available, price FROM seats "
+             "WHERE flight_number = :number AND date = :day AND cabin = :cabin"),
+        {"number": flight_number, "day": day, "cabin": cabin},
+    ).first()
+    if row is None:
+        raise ValueError(f"Flight {flight_number} on {day} can't be booked.")
+    if row.available < passengers:
+        raise ValueError(f"Only {row.available} {cabin} seats left on {flight_number} on {day}.")
+    return row.price
+
+
+def move_seats(connection, old: set, new: set, passengers: int) -> None:
+    """Give back seats the booking no longer uses, take the ones it now needs.
+
+    old/new are sets of (flight_number, date, cabin). Flights that already left have
+    no seats row, so nothing happens for them.
+    """
+    for flight_number, day, cabin in old - new:
+        connection.execute(text(
+            "UPDATE seats SET available = available + :n "
+            "WHERE flight_number = :number AND date = :day AND cabin = :cabin"
+        ), {"n": passengers, "number": flight_number, "day": day, "cabin": cabin})
+    for flight_number, day, cabin in new - old:
+        connection.execute(text(
+            "UPDATE seats SET available = available - :n "
+            "WHERE flight_number = :number AND date = :day AND cabin = :cabin"
+        ), {"n": passengers, "number": flight_number, "day": day, "cabin": cabin})
+
+
+def check_passengers(passengers: list[dict]) -> list[dict]:
+    if not 1 <= len(passengers) <= 5:
+        raise ValueError("A booking has 1 to 5 passengers.")
+    return [
+        {"first_name": p["first_name"].strip(), "last_name": p["last_name"].strip(),
+         "dob": parse_date(p["dob"])}
+        for p in passengers
+    ]
+
+
+def new_id(connection, query: str, make) -> str:
+    """A random ID that isn't used yet."""
+    while True:
+        candidate = make()
+        if connection.execute(text(query), {"id": candidate}).first() is None:
+            return candidate
+
+
+def add_certificate(connection, user_id: str, amount: int) -> str:
+    """Create a travel certificate for the customer. Also used by evals/official.py."""
+    payment_id = new_id(
+        connection, "SELECT 1 FROM payment_methods WHERE payment_id = :id",
+        lambda: "certificate_" + "".join(secrets.choice(string.digits) for _ in range(7)),
+    )
+    connection.execute(text(
+        "INSERT INTO payment_methods (payment_id, user_id, source, balance) "
+        "VALUES (:pid, :uid, 'certificate', :amount)"
+    ), {"pid": payment_id, "uid": user_id, "amount": amount})
+    return payment_id
+
+
+# ---------- the write tools ----------
+
+def cancel_reservation(engine, user_id: str, reservation_id: str, reason: str,
+                       save: bool = True) -> dict:
+    with transaction(engine, save) as connection:
+        reservation, statuses = active_reservation(connection, user_id, reservation_id)
+        check_cancel(reservation, statuses, reason)
+
+        # Refund = a new negative row for every payment, back to the same method.
+        refunds = [(p["payment_id"], -p["amount"]) for p in reservation["payments"]]
+        for payment_id, amount in refunds:
+            add_payment(connection, reservation_id, payment_id, amount)
+            change_balance(connection, payment_id, -amount)  # gift card money goes back
+
+        seats = {(f["flight_number"], f["date"], reservation["cabin"]) for f in reservation["flights"]}
+        move_seats(connection, old=seats, new=set(), passengers=len(reservation["passengers"]))
+        connection.execute(
+            text("UPDATE reservations SET status = 'cancelled' WHERE reservation_id = :rid"),
+            {"rid": reservation_id},
+        )
+    return plain({
+        "reservation_id": reservation_id,
+        "refund_total": -sum(amount for _, amount in refunds),
+        "refunds": [{"payment_id": pid, "amount": -amount} for pid, amount in refunds],
+    })
+
+
+def change_passengers(engine, user_id: str, reservation_id: str, passengers: list[dict],
+                      save: bool = True) -> dict:
+    with transaction(engine, save) as connection:
+        reservation, _ = active_reservation(connection, user_id, reservation_id)
+        people = check_passengers(passengers)
+        if len(people) != len(reservation["passengers"]):
+            raise ValueError(
+                f"The number of passengers can't change: this booking has "
+                f"{len(reservation['passengers'])}."
+            )
+        connection.execute(text("DELETE FROM passengers WHERE reservation_id = :rid"),
+                           {"rid": reservation_id})
+        for position, person in enumerate(people, start=1):
+            connection.execute(text(
+                "INSERT INTO passengers VALUES (:rid, :position, :first_name, :last_name, :dob)"
+            ), {"rid": reservation_id, "position": position, **person})
+    return plain({"reservation_id": reservation_id, "passengers": people})
+
+
+def add_bags(engine, user_id: str, reservation_id: str, total_bags: int, payment_id: str,
+             save: bool = True) -> dict:
+    with transaction(engine, save) as connection:
+        reservation, _ = active_reservation(connection, user_id, reservation_id)
+        if total_bags < reservation["total_bags"]:
+            raise ValueError(
+                f"Bags can only be added. This booking already has {reservation['total_bags']}."
+            )
+        should_pay = paid_bags(membership_of(connection, user_id), reservation["cabin"],
+                               len(reservation["passengers"]), total_bags)
+        extra_paid = max(0, should_pay - reservation["paid_bags"])
+        fee = extra_paid * EXTRA_BAG_FEE
+        charge_for_change(connection, user_id, reservation_id, payment_id, fee)
+        connection.execute(text(
+            "UPDATE reservations SET total_bags = :total, paid_bags = paid_bags + :extra "
+            "WHERE reservation_id = :rid"
+        ), {"total": total_bags, "extra": extra_paid, "rid": reservation_id})
+    return {"reservation_id": reservation_id, "total_bags": total_bags,
+            "new_paid_bags": extra_paid, "fee": fee, "payment_id": payment_id}
+
+
+def change_flights(engine, user_id: str, reservation_id: str, cabin: str, flights: list[dict],
+                   payment_id: str, save: bool = True) -> dict:
+    if cabin not in CABINS:
+        raise ValueError(f"Unknown cabin {cabin}.")
+    with transaction(engine, save) as connection:
+        reservation, _ = active_reservation(connection, user_id, reservation_id)
+        passengers = len(reservation["passengers"])
+        old = {(f["flight_number"], f["date"]): f for f in reservation["flights"]}
+        wanted = [(f["flight_number"].upper(), parse_date(f["date"])) for f in flights]
+
+        flights_changed = wanted != list(old)
+        cabin_changed = cabin != reservation["cabin"]
+        flown = [key for key, f in old.items() if f["status"] in TAKEN_OFF]
+        if flights_changed and reservation["cabin"] == "basic_economy":
+            raise ValueError("Basic economy flights can't be changed. The cabin can be.")
+        if cabin_changed and flown:
+            raise ValueError("The cabin can't change: part of this trip was already flown.")
+        if any(key not in wanted for key in flown):
+            raise ValueError("A flight that already left can't be changed.")
+        check_route(reservation["origin"], reservation["destination"], reservation["trip_type"],
+                    flight_legs(connection, [{"flight_number": n} for n, _ in wanted]))
+
+        # Flights kept in the same cabin keep what was paid; everything else costs today's price.
+        new_prices = []
+        for key in wanted:
+            if key in old and not cabin_changed:
+                new_prices.append(old[key]["price"])
+            else:
+                new_prices.append(seat_price(connection, *key, cabin, passengers))
+        difference = (sum(new_prices) - sum(f["price"] for f in old.values())) * passengers
+        charge_for_change(connection, user_id, reservation_id, payment_id, difference)
+
+        move_seats(connection,
+                   old={(n, d, reservation["cabin"]) for n, d in old},
+                   new={(n, d, cabin) for n, d in wanted}, passengers=passengers)
+        connection.execute(text("DELETE FROM reservation_flights WHERE reservation_id = :rid"),
+                           {"rid": reservation_id})
+        for position, ((number, day), price) in enumerate(zip(wanted, new_prices), start=1):
+            connection.execute(text(
+                "INSERT INTO reservation_flights VALUES (:rid, :position, :number, :day, :price)"
+            ), {"rid": reservation_id, "position": position, "number": number, "day": day,
+                "price": price})
+        connection.execute(text("UPDATE reservations SET cabin = :cabin WHERE reservation_id = :rid"),
+                           {"cabin": cabin, "rid": reservation_id})
+    return plain({
+        "reservation_id": reservation_id, "cabin": cabin,
+        "flights": [{"flight_number": n, "date": d, "price": p}
+                    for (n, d), p in zip(wanted, new_prices)],
+        "price_difference": difference, "payment_id": payment_id,
+    })
+
+
+def book_flights(engine, user_id: str, origin: str, destination: str, trip_type: str,
+                 cabin: str, flights: list[dict], passengers: list[dict],
+                 payment_ids: list[str], total_bags: int, insurance: bool,
+                 save: bool = True) -> dict:
+    if cabin not in CABINS:
+        raise ValueError(f"Unknown cabin {cabin}.")
+    if trip_type not in ("one_way", "round_trip"):
+        raise ValueError(f"Unknown trip type {trip_type}.")
+    if total_bags < 0:
+        raise ValueError("Bags can't be negative.")
+    people = check_passengers(passengers)
+    origin, destination = origin.upper(), destination.upper()
+    wanted = [(f["flight_number"].upper(), parse_date(f["date"])) for f in flights]
+    with transaction(engine, save) as connection:
+        check_route(origin, destination, trip_type,
+                    flight_legs(connection, [{"flight_number": n} for n, _ in wanted]))
+        prices = [seat_price(connection, number, day, cabin, len(people)) for number, day in wanted]
+        bags_to_pay = paid_bags(membership_of(connection, user_id), cabin, len(people), total_bags)
+        total = (sum(prices) * len(people)
+                 + (INSURANCE_FEE * len(people) if insurance else 0)
+                 + bags_to_pay * EXTRA_BAG_FEE)
+        methods = [payment_method(connection, user_id, pid) for pid in payment_ids]
+        payments = split_payment(total, methods)
+
+        reservation_id = new_id(
+            connection, "SELECT 1 FROM reservations WHERE reservation_id = :id",
+            lambda: "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(6)),
+        )
+        connection.execute(text("""
+            INSERT INTO reservations VALUES (:rid, :uid, :origin, :destination, :trip_type,
+                :cabin, :insurance, :total_bags, :paid_bags, 'active', :created_at)
+        """), {"rid": reservation_id, "uid": user_id, "origin": origin,
+               "destination": destination, "trip_type": trip_type, "cabin": cabin,
+               "insurance": insurance, "total_bags": total_bags, "paid_bags": bags_to_pay,
+               "created_at": NOW})
+        for position, ((number, day), price) in enumerate(zip(wanted, prices), start=1):
+            connection.execute(text(
+                "INSERT INTO reservation_flights VALUES (:rid, :position, :number, :day, :price)"
+            ), {"rid": reservation_id, "position": position, "number": number, "day": day,
+                "price": price})
+        for position, person in enumerate(people, start=1):
+            connection.execute(text(
+                "INSERT INTO passengers VALUES (:rid, :position, :first_name, :last_name, :dob)"
+            ), {"rid": reservation_id, "position": position, **person})
+        sources = {m["payment_id"]: m["source"] for m in methods}
+        for payment_id, amount in payments:
+            add_payment(connection, reservation_id, payment_id, amount)
+            if sources[payment_id] == "certificate":  # what's left on a certificate is lost
+                connection.execute(text("DELETE FROM payment_methods WHERE payment_id = :pid"),
+                                   {"pid": payment_id})
+            else:
+                change_balance(connection, payment_id, -amount)
+        move_seats(connection, old=set(), new={(n, d, cabin) for n, d in wanted},
+                   passengers=len(people))
+    return plain({
+        "reservation_id": reservation_id, "total": total,
+        "flights": [{"flight_number": n, "date": d, "price": p}
+                    for (n, d), p in zip(wanted, prices)],
+        "paid_bags": bags_to_pay, "insurance": insurance,
+        "payments": [{"payment_id": pid, "amount": amount} for pid, amount in payments],
+    })
+
+
+def send_certificate(engine, user_id: str, reservation_id: str, problem: str,
+                     save: bool = True) -> dict:
+    with transaction(engine, save) as connection:
+        reservation, statuses = find_reservation(connection, user_id, reservation_id)
+        membership = membership_of(connection, user_id)
+        if not (membership in ("silver", "gold") or reservation["insurance"]
+                or reservation["cabin"] == "business"):
+            raise ValueError(
+                "No compensation: only silver or gold members, insured bookings or business "
+                "class can get a certificate."
+            )
+        passengers = len(reservation["passengers"])
+        if problem == "cancelled":
+            if "cancelled" not in statuses:
+                raise ValueError("No flight in this booking was cancelled.")
+            amount = 100 * passengers
+        elif problem == "delayed":
+            if "delayed" not in statuses and reservation["status"] != "cancelled":
+                raise ValueError("No flight in this booking is delayed.")
+            amount = 50 * passengers
+        else:
+            raise ValueError(f"Unknown problem {problem}.")
+        certificate_id = add_certificate(connection, user_id, amount)
+    return {"certificate_id": certificate_id, "amount": amount, "reservation_id": reservation_id}

@@ -978,7 +978,7 @@ DEMO_PASSWORD=
 JUDGE_MODEL=gpt-6-luna
 POSTGRES_USER=skydesk
 POSTGRES_PASSWORD=
-DATABASE_URL=postgresql+psycopg://skydesk:PASSWORD@localhost:5432/airline
+DATABASE_URL=postgresql+psycopg://skydesk:PASSWORD@127.0.0.1:5432/airline
 ```
 
 - `JWT_SECRET`: run `python -c "import secrets; print(secrets.token_hex(32))"` and paste the result.
