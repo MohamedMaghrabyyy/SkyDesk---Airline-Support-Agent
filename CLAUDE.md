@@ -22,9 +22,11 @@ docker compose up -d                          # start Postgres
 docker compose exec -T db psql -U skydesk -d airline < sql/schema.sql
 python scripts/load_data.py                   # TRUNCATE + reload benchmark/db.json; safe to rerun
 python evals/official.py                      # run every official answer through the tools on fresh airline_test copies
-python evals/run.py 0 1 3 --show              # play + score build tasks with the fake customer (real model calls, ~$0.001 each)
+python evals/run.py 0 1 3 --show              # play + score build tasks with the fake customer, then DeepEval (~$0.005 each; --no-judge skips DeepEval)
 python evals/run.py --runs 3 --rules prompt --note baseline   # all 30 build tasks x 3, policy checks off (Experiment 1 baseline)
 python evals/score.py                         # free self-check of the pass check on the 30 build tasks (13 act, 17 refuse)
+python evals/judge.py data/runs/<file>.json   # re-judge a saved run with DeepEval (~$0.004 per conversation)
+python evals/report.py data/runs/<file>.json  # add a saved run's row to experiments/setups.md
 docker compose exec db createdb -U skydesk -T airline airline_clean   # snapshot for tests (dropdb first)
 uvicorn skydesk.api:app --reload              # API, docs at http://localhost:8000/docs
 pytest                                        # unit tests

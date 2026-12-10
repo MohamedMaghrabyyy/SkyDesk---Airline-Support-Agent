@@ -1517,6 +1517,19 @@ To get `expected`: make a fresh database, run `official_changes`, take a snapsho
 
 **As built:** the setting is `SKYDESK_POLICY_CHECKS=off` (`bookings.policy_checks_on()`). Off skips: who may cancel, basic economy and flown-flight changes, same route on change, bags only added, passenger count, payment-count limits, certificates paying for changes, and compensation eligibility. Always on: balances, seats, prices, identity ("not found"), already cancelled, valid data, and the confirmation guard. With bag removal allowed, `paid_bags` is capped at the new total. The app refuses to start with it off. `python evals/run.py --runs 3 --rules prompt` runs it; the cost is read from LangFuse. First 3 tasks: about $0.001 per conversation.
 
+**Where results go (as built):**
+
+| Place | What | In git? |
+|---|---|---|
+| LangFuse | The 30 build tasks as the dataset `skydesk-build-30`; each repetition is one experiment run, with `passed`, `database_ok`, `facts_ok` and DeepEval scores on every conversation and pass rates per run. Compare runs under Datasets, then Runs. | No |
+| `experiments/results.md` | One row per repetition, added automatically | Yes |
+| `experiments/setups.md` | One row per setup: averages over the runs, pass^k, total cost. The experiment notes quote this. | Yes |
+| `data/runs/*.json` | Everything, including transcripts and tool calls | No |
+
+**Crashes:** if OpenAI fails a call (for example its safety filter flagging an ordinary task), the task is played once more from a fresh database. If it fails again, or if our own code raises (never retried), the conversation counts as crashed: left out of the pass rates and shown in its own column.
+
+**Lesson from the first baseline (2026-12-10):** an internet outage crashed every task from the middle of run 2, then a LangFuse timeout stopped the program, and nothing was saved because results were only written at the end. Before rerunning: save after every task and add `--resume`, make the LangFuse lookups non-fatal, and make connection errors wait and retry, stopping the run cleanly after a few in a row.
+
 **Check:** write down the two numbers from 7.2. This is your baseline, and it's supposed to look bad.
 
 **Step 4. Turn the rules on** and run the 30 again. That's Experiment 1. Write half a page in `experiments/rules.md`, with one conversation where SkyDesk broke a rule and the code caught it.
@@ -1766,9 +1779,11 @@ skydesk/
 │   ├── official.py        # the official answers
 │   ├── customer.py        # the fake customer
 │   ├── score.py           # pass or fail
-│   ├── adversarial.json   # our own attack tasks (Phase 6)
-│   └── agent_test.py      # DeepEval
-├── experiments/           # two short notes
+│   ├── run.py             # play + score tasks, LangFuse experiments, result tables
+│   ├── judge.py           # DeepEval, on every run
+│   ├── report.py          # one row per setup in experiments/setups.md
+│   └── adversarial.json   # our own attack tasks (Phase 6)
+├── experiments/           # results.md, setups.md (written by run.py) and the experiment notes
 ├── tests/
 ├── frontend/
 │   └── e2e/               # Playwright tests (TypeScript, Phase 6)
