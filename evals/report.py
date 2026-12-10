@@ -43,10 +43,12 @@ def add_setup_row(saved: dict) -> str:
     means = averages(results)
     judge_cost = sum(r.get("deepeval", {}).get("cost", 0.0) for r in results)
     cost = sum(r.get("cost") or 0 for r in results)
+    unknown = sum(1 for r in results if r.get("cost") is None)  # LangFuse didn't answer
+    cost_text = f"${cost:.4f}" + (f" (+{unknown} unknown)" if unknown else "")
     row = (f"| {saved['stamp']} | {saved['setup']} | {runs} "
            f"| {average([r for r in results if r['should_act']], len(act_tasks))} "
            f"| {average([r for r in results if not r['should_act']], len(tasks) - len(act_tasks))} "
-           f"| {average(results, len(tasks))} | {crashed} | {always}/{len(tasks)} | ${cost:.4f} "
+           f"| {average(results, len(tasks))} | {crashed} | {always}/{len(tasks)} | {cost_text} "
            f"| {'-' if not judge_cost else f'${judge_cost:.4f}'} | "
            + " | ".join("-" if means[m] is None else f"{means[m]:.2f}" for m in METRICS) + " |\n")
     if not SETUPS.exists():

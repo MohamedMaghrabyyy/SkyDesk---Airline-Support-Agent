@@ -168,17 +168,23 @@ def judge_results(results: list[dict], tasks: dict, send_to_langfuse: bool = Tru
 
     asyncio.run(every())
     if send_to_langfuse:
-        langfuse = get_client()
-        for result in results:
-            if not result.get("trace_id") or "deepeval" not in result:
-                continue
-            for name, (score, reason) in result["deepeval"]["scores"].items():
-                if score is not None:
-                    langfuse.create_score(  # fixed ID: re-judging replaces, doesn't duplicate
-                        score_id=f"{result['trace_id']}-deepeval_{name}",
-                        trace_id=result["trace_id"], name=f"deepeval_{name}",
-                        value=float(score), comment=(reason or "")[:1000])
-        langfuse.flush()
+        # LangFuse being down must not lose the judging: the scores are already in `results`
+        # (saved to the run file), and re-judging later sends them again.
+        try:
+            langfuse = get_client()
+            for result in results:
+                if not result.get("trace_id") or "deepeval" not in result:
+                    continue
+                for name, (score, reason) in result["deepeval"]["scores"].items():
+                    if score is not None:
+                        langfuse.create_score(  # fixed ID: re-judging replaces, doesn't duplicate
+                            score_id=f"{result['trace_id']}-deepeval_{name}",
+                            trace_id=result["trace_id"], name=f"deepeval_{name}",
+                            value=float(score), comment=(reason or "")[:1000])
+            langfuse.flush()
+        except Exception as error:
+            print(f"    DeepEval scores not sent to LangFuse ({type(error).__name__}: {error}); "
+                  f"they are in the run file", flush=True)
     return sum(r.get("deepeval", {}).get("cost", 0.0) for r in results)
 
 

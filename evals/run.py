@@ -141,21 +141,47 @@ def costs(session_ids: list[str], wait: int = 120) -> dict[str, float]:
 
     LangFuse takes a few seconds to receive every model call, so a session only counts as
     done when its number of calls is the same on two checks in a row.
+
+    LangFuse being slow or unreachable never stops the run: a failed lookup is tried again
+    on the next check, and a session still missing at the deadline has an unknown cost
+    (left out of the result, shown as "unknown" in the tables).
     """
-    get_client().flush()
+    try:
+        get_client().flush()
+    except Exception as error:
+        print(f"    LangFuse flush failed ({error}); looking up costs anyway", flush=True)
     api, deadline = get_client().api, time.time() + wait
     seen, found = {}, {}  # session -> number of calls last check; session -> final cost
     pending = set(session_ids)
+    failures = 0
     while pending and time.time() < deadline:
         time.sleep(5)
         for session_id in list(pending):
-            rows = api.observations.get_many(session_id=session_id, type="GENERATION",
-                                             fields="core,usage", limit=100).data
+            try:
+                rows = api.observations.get_many(session_id=session_id, type="GENERATION",
+                                                 fields="core,usage", limit=100).data
+            except Exception as error:  # timeout, connection error, server error...
+                failures += 1
+                if failures == 1:
+                    print(f"    LangFuse cost lookup failed ({type(error).__name__}); "
+                          f"retrying for up to {wait}s", flush=True)
+                continue
             if rows and seen.get(session_id) == len(rows):
                 found[session_id] = sum((row.dict().get("totalCost") or 0) for row in rows)
                 pending.discard(session_id)
             seen[session_id] = len(rows)
+    if pending:
+        print(f"    cost unknown for {len(pending)} of {len(session_ids)} conversations "
+              f"(LangFuse didn't answer in {wait}s)", flush=True)
     return found
+
+
+def cost_text(results: list[dict]) -> str:
+    """Total cost for the tables; conversations whose cost LangFuse didn't give are counted
+    as unknown, never as $0."""
+    unknown = sum(1 for r in results if r.get("cost") is None)
+    total = sum(r.get("cost") or 0 for r in results)
+    return f"${total:.4f}" + (f" (+{unknown} unknown)" if unknown else "")
 
 
 def summary(results: list[dict], runs: int) -> str:
@@ -236,7 +262,7 @@ def save(path: Path, state: dict) -> None:
     temporary.replace(path)
 
 
-def add_results_row(run_name: str, setup: str, results: list[dict], cost: float, url,
+def add_results_row(run_name: str, setup: str, results: list[dict], url,
                     judged: dict | None) -> None:
     done = completed(results)
     act = [r for r in done if r["should_act"]]
@@ -268,7 +294,7 @@ def add_results_row(run_name: str, setup: str, results: list[dict], cost: float,
         deepeval = " | ".join("-" for _ in METRICS) + " | -"
     row = (f"| {run_name} | {setup} | {os.environ['AGENT_MODEL']} / {os.environ['JUDGE_MODEL']} "
            f"| {rate(act)} | {rate(refuse)} | {rate(done)} | {len(results) - len(done)} "
-           f"| ${cost:.4f} | {deepeval} "
+           f"| {cost_text(results)} | {deepeval} "
            f"| {link} |\n")
     with RESULTS_TABLE.open("a", encoding="utf-8") as table:
         table.write(row)
@@ -397,8 +423,8 @@ def main() -> None:
         url = state["experiment_urls"].get(str(run))
         session_costs = costs([r["session_id"] for r in results])
         for r in results:
-            r["cost"] = session_costs.get(r["session_id"])
-        cost = sum(session_costs.values())
+            r["cost"] = session_costs.get(r["session_id"])  # None: LangFuse didn't answer
+        save(out, state)
         judged = None
         if not args.no_judge:
             print(f"run {run}: DeepEval is judging {len(results)} conversations...", flush=True)
@@ -407,25 +433,29 @@ def main() -> None:
             print("  " + ", ".join(f"{m} {'-' if v is None else f'{v:.2f}'}"
                                    for m, v in means.items())
                   + f" | judge cost ${judged['cost']:.4f}", flush=True)
-        add_results_row(run_name, setup, results, cost, url, judged)
+        add_results_row(run_name, setup, results, url, judged)
         state["finished_runs"].append(run)
         save(out, state)
         print(f"run {run}: {sum(r['passed'] for r in results)}/{len(completed(results))} passed "
               f"({len(results) - len(completed(results))} crashed), "
-              f"cost ${cost:.4f}, {url}", flush=True)
+              f"cost {cost_text(results)}, {url}", flush=True)
 
     all_results = state["results"]
     print(f"\n===== {stamp}: {len(task_ids)} tasks x {args.runs} run(s), {setup} =====")
     print(summary(all_results, args.runs))
-    total = sum(r["cost"] or 0 for r in all_results)
-    print(f"cost: ${total:.4f} total, ${total / max(len(all_results), 1):.4f} per conversation")
+    known = [r["cost"] for r in all_results if r.get("cost") is not None]
+    print(f"cost: {cost_text(all_results)} total, "
+          f"${sum(known) / max(len(known), 1):.4f} per conversation (known costs only)")
 
     if args.runs > 1 or len(task_ids) == len(allowed):  # a real setup, not a quick check
         add_setup_row(json.loads(json.dumps(state, default=str)))
     state["complete"] = True
     save(out, state)
     print(f"saved: {out}  |  tables: {RESULTS_TABLE}, {RESULTS_TABLE.parent / 'setups.md'}")
-    get_client().flush()
+    try:
+        get_client().flush()
+    except Exception as error:  # everything is saved already; only LangFuse misses the end
+        print(f"LangFuse flush failed ({error})", flush=True)
     engine.dispose()
     admin.dispose()
 
