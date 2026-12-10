@@ -9,8 +9,15 @@ locked until the final run (--final), so nobody tunes on them by accident.
 
 Each task: the expected snapshot comes from the official answer (always with the rules on),
 then a fresh database, the chat, and the actual snapshot. The pass check is in score.py.
-Every chat is traced in LangFuse (tag "eval"); the cost is read back from there.
-Results are saved in data/runs/<run_id>.json (gitignored).
+
+Where the results go:
+- LangFuse: the tasks are a dataset (skydesk-build-30); each repetition is one experiment
+  run with scores passed / database_ok / facts_ok on every conversation. Compare runs
+  under Datasets -> skydesk-build-30 -> Runs. Cost is read back from LangFuse too.
+- DeepEval (judge.py) scores every conversation after each repetition; its scores go to
+  LangFuse as deepeval_<metric>, and their averages into results.md. --no-judge skips it.
+- experiments/results.md: one row per repetition (committed to git).
+- data/runs/<run_id>.json: everything, including transcripts (gitignored).
 """
 import skydesk.config  # noqa: F401  (loads .env first)
 
@@ -27,14 +34,18 @@ from langfuse import get_client, observe, propagate_attributes
 from langfuse.openai import OpenAI
 from sqlalchemy import text
 
-from customer import customer_caller, run_conversation
+from customer import customer_caller, run_conversation, script_of
+from judge import METRICS, averages, judge_results
 from official import BENCHMARK, customer_of, load_tasks, official_changes
 from score import expected_snapshot, passed, payment_ids, said_everything, snapshot
 from skydesk.agent import INSTRUCTIONS, run_agent
 from skydesk.conversation import Conversation
 from skydesk.db import fresh_database, get_admin_engine, get_engine
 
-RESULTS = Path(__file__).resolve().parent.parent / "data" / "runs"
+ROOT = Path(__file__).resolve().parent.parent
+RESULTS = ROOT / "data" / "runs"
+RESULTS_TABLE = ROOT / "experiments" / "results.md"
+DATASETS = {False: "skydesk-build-30", True: "skydesk-held-out-20"}
 
 
 def allowed_ids(final: bool) -> list[str]:
@@ -57,7 +68,7 @@ def policy_checks(on: bool):
 
 
 @observe(name="eval-task")
-def play(task: dict, engine, user_id: str, client, session_id: str) -> list[dict]:
+def play(task: dict, engine, user_id: str, client, session_id: str) -> tuple[list[dict], list[dict]]:
     with propagate_attributes(session_id=session_id, user_id=user_id, tags=["eval"]):
         conversation = Conversation(engine, user_id)
 
@@ -67,7 +78,8 @@ def play(task: dict, engine, user_id: str, client, session_id: str) -> list[dict
                 client, conversation.handlers, INSTRUCTIONS, conversation.messages)
             return answer["answer"]
 
-        return run_conversation(task, customer_caller(client), agent_reply)
+        transcript = run_conversation(task, customer_caller(client), agent_reply)
+        return transcript, conversation.messages  # messages: every tool call and result too
 
 
 def run_one(task: dict, admin, engine, user_id: str, client, rules: str, session_id: str) -> dict:
@@ -76,10 +88,12 @@ def run_one(task: dict, admin, engine, user_id: str, client, rules: str, session
     fresh_database(admin, engine)
     known_ids = payment_ids(engine, user_id)
     result = {"task_id": task["id"], "session_id": session_id,
-              "should_act": bool(official_changes(task)), "error": None, "transcript": []}
+              "should_act": bool(official_changes(task)), "error": None, "transcript": [],
+              "messages": []}
     try:
         with policy_checks(on=rules == "code"):
-            result["transcript"] = play(task, engine, user_id, client, session_id)
+            result["transcript"], result["messages"] = play(task, engine, user_id, client,
+                                                            session_id)
     except Exception:  # a crash fails this task, but the rest of the run goes on
         result["error"] = traceback.format_exc(limit=3)
     actual = snapshot(engine, user_id, known_ids)
@@ -89,19 +103,25 @@ def run_one(task: dict, admin, engine, user_id: str, client, rules: str, session
     return result
 
 
-def costs(session_ids: list[str], wait: int = 60) -> dict[str, float]:
-    """Total model cost per session, read back from LangFuse (it knows the model's prices)."""
+def costs(session_ids: list[str], wait: int = 120) -> dict[str, float]:
+    """Total model cost per session, read back from LangFuse (it knows the model's prices).
+
+    LangFuse takes a few seconds to receive every model call, so a session only counts as
+    done when its number of calls is the same on two checks in a row.
+    """
     get_client().flush()
-    api, found, deadline = get_client().api, {}, time.time() + wait
+    api, deadline = get_client().api, time.time() + wait
+    seen, found = {}, {}  # session -> number of calls last check; session -> final cost
     pending = set(session_ids)
     while pending and time.time() < deadline:
-        time.sleep(3)
+        time.sleep(5)
         for session_id in list(pending):
             rows = api.observations.get_many(session_id=session_id, type="GENERATION",
                                              fields="core,usage", limit=100).data
-            if rows:
+            if rows and seen.get(session_id) == len(rows):
                 found[session_id] = sum((row.dict().get("totalCost") or 0) for row in rows)
                 pending.discard(session_id)
+            seen[session_id] = len(rows)
     return found
 
 
@@ -124,13 +144,95 @@ def summary(results: list[dict], runs: int) -> str:
     return "\n".join(lines)
 
 
+def sync_dataset(name: str, tasks: list[dict]) -> dict:
+    """Upload the tasks as a LangFuse dataset. Fixed item IDs, so rerunning updates, not duplicates."""
+    langfuse = get_client()
+    try:
+        langfuse.get_dataset(name)
+    except Exception:
+        langfuse.create_dataset(name=name, description="SkyDesk eval tasks from tau2-bench airline")
+    for task in tasks:
+        langfuse.create_dataset_item(
+            dataset_name=name, id=f"{name}-task-{task['id']}",
+            input={"task_id": task["id"], "script": script_of(task)},
+            expected_output={"should_act": bool(official_changes(task)),
+                             "official_changes": official_changes(task),
+                             "communicate_info": task["evaluation_criteria"]["communicate_info"]},
+            metadata={"purpose": task["description"]["purpose"]},
+        )
+    items = {item.input["task_id"]: item for item in langfuse.get_dataset(name).items}
+    return items
+
+
+def score_passed(*, output, **kwargs):
+    return {"name": "passed", "value": float(output["passed"])}
+
+
+def score_database(*, output, **kwargs):
+    return {"name": "database_ok", "value": float(output["db_ok"])}
+
+
+def score_facts(*, output, **kwargs):
+    return {"name": "facts_ok", "value": float(output["said_ok"])}
+
+
+def score_run(*, item_results, **kwargs):
+    outputs = [r.output for r in item_results if r.output]
+    act = [o for o in outputs if o["should_act"]]
+    refuse = [o for o in outputs if not o["should_act"]]
+    # Rates (0 to 1), not bare counts: a count of 0 with no total looks like "nothing passed".
+    scores = []
+    for label, group in (("should_act", act), ("should_refuse", refuse), ("all", outputs)):
+        if group:
+            passed = sum(o["passed"] for o in group)
+            scores.append({"name": f"{label}_pass_rate", "value": passed / len(group),
+                           "comment": f"{passed} of {len(group)} passed"})
+    return scores
+
+
+def add_results_row(run_name: str, setup: str, results: list[dict], cost: float, url,
+                    judged: dict | None) -> None:
+    act = [r for r in results if r["should_act"]]
+    refuse = [r for r in results if not r["should_act"]]
+    if not RESULTS_TABLE.exists():
+        RESULTS_TABLE.parent.mkdir(parents=True, exist_ok=True)
+        RESULTS_TABLE.write_text(
+            "# Eval results\n\n"
+            "One row per run of `evals/run.py` (added automatically). Scored by code: the database "
+            "must match the official answer and required facts must be said. Each row is one "
+            "repetition; average the repetitions of a setup, and treat gaps under 3 tests as ties.\n\n"
+            "The DeepEval columns are the judge model's average opinion (0 to 1), for finding "
+            "problems, not the score: tool = tool correctness, args = argument correctness, "
+            "answer = answer correctness, done = task completion, faithful = faithfulness, "
+            "steps = step efficiency. Cost = SkyDesk + fake customer; judge cost is separate.\n\n"
+            "| Run | Setup | Agent / customer model | Should act | Should refuse | All | Cost "
+            "| tool | args | answer | done | faithful | steps | Judge cost | LangFuse |\n"
+            "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n", encoding="utf-8")
+    def rate(items):
+        return f"{sum(r['passed'] for r in items)}/{len(items)}"
+    link = f"[experiment]({url})" if url else "-"
+    if judged:
+        means = averages(results)
+        deepeval = " | ".join("-" if means[m] is None else f"{means[m]:.2f}" for m in METRICS)
+        deepeval += f" | ${judged['cost']:.4f}"
+    else:
+        deepeval = " | ".join("-" for _ in METRICS) + " | -"
+    row = (f"| {run_name} | {setup} | {os.environ['AGENT_MODEL']} / {os.environ['JUDGE_MODEL']} "
+           f"| {rate(act)} | {rate(refuse)} | {rate(results)} | ${cost:.4f} | {deepeval} "
+           f"| {link} |\n")
+    with RESULTS_TABLE.open("a", encoding="utf-8") as table:
+        table.write(row)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("task_ids", nargs="*", help="default: all allowed tasks")
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--rules", choices=["code", "prompt"], default="code",
                         help="prompt = Experiment 1 baseline, policy checks off in the tools")
+    parser.add_argument("--note", default="", help="what's different in this setup, for results.md")
     parser.add_argument("--show", action="store_true", help="print each conversation")
+    parser.add_argument("--no-judge", action="store_true", help="skip DeepEval")
     parser.add_argument("--final", action="store_true", help="the held-out 20, final run only")
     args = parser.parse_args()
 
@@ -142,52 +244,81 @@ def main() -> None:
                          f"{'Only held-out IDs with --final.' if args.final else 'Those are held out until the final run.'}")
 
     tasks = {task["id"]: task for task in load_tasks()}
+    items = sync_dataset(DATASETS[args.final], [tasks[task_id] for task_id in allowed])
     admin, engine, client = get_admin_engine(), get_engine("airline_test"), OpenAI()
     fresh_database(admin, engine)
     with engine.connect() as connection:
         user_ids = list(connection.execute(text("SELECT user_id FROM users")).scalars())
 
-    run_id = datetime.now().strftime("%Y%m%d-%H%M%S") + f"-{args.rules}"
-    results = []
+    stamp = datetime.now().strftime("%Y%m%d-%H%M")
+    setup = f"rules in {args.rules}" + (f", {args.note}" if args.note else "")
+    all_results = []
     for run in range(1, args.runs + 1):
-        for task_id in task_ids:
-            task = tasks[task_id]
-            session_id = f"eval:{run_id}:run{run}:task{task_id}"
+        run_name = f"{args.rules}-rules{'-' + args.note.replace(' ', '-') if args.note else ''} " \
+                   f"run {run}/{args.runs} ({stamp})"
+        results = []
+
+        def task_fn(*, item, **kwargs):
+            task = tasks[item.input["task_id"]]
+            session_id = f"eval:{stamp}:{args.rules}:run{run}:task{task['id']}"
             result = run_one(task, admin, engine, customer_of(task, user_ids), client,
                              args.rules, session_id)
             result["run"] = run
+            result["trace_id"] = get_client().get_current_trace_id()  # for DeepEval's scores
             results.append(result)
             mark = "PASS" if result["passed"] else "FAIL"
             why = "" if result["passed"] else (
                 " (crashed)" if result["error"] else
                 f" (database {'ok' if result['db_ok'] else 'WRONG'}, "
                 f"facts {'ok' if result['said_ok'] else 'MISSING'})")
-            print(f"run {run} task {task_id:>2} {'act   ' if result['should_act'] else 'refuse'} "
+            print(f"run {run} task {task['id']:>2} {'act   ' if result['should_act'] else 'refuse'} "
                   f"{mark}{why}", flush=True)
             if args.show:
                 for turn in result["transcript"]:
                     print(f"    {turn['speaker'].upper()}: {turn['text']}")
             if result["error"]:
                 print(result["error"])
+            return result
 
-    session_costs = costs([r["session_id"] for r in results])
-    for r in results:
-        r["cost"] = session_costs.get(r["session_id"])
-    total = sum(c for c in session_costs.values())
-    missing = len(results) - len(session_costs)
+        experiment = get_client().run_experiment(
+            name=DATASETS[args.final], run_name=run_name, description=setup,
+            data=[items[task_id] for task_id in task_ids], task=task_fn,
+            evaluators=[score_passed, score_database, score_facts], run_evaluators=[score_run],
+            max_concurrency=1,  # one airline_test database: one conversation at a time
+            metadata={"rules": args.rules, "note": args.note,
+                      "agent_model": os.environ["AGENT_MODEL"],
+                      "judge_model": os.environ["JUDGE_MODEL"]},
+        )
+        session_costs = costs([r["session_id"] for r in results])
+        for r in results:
+            r["cost"] = session_costs.get(r["session_id"])
+        cost = sum(session_costs.values())
+        judged = None
+        if not args.no_judge:
+            print(f"run {run}: DeepEval is judging {len(results)} conversations...", flush=True)
+            judged = {"cost": judge_results(results, tasks)}
+            means = averages(results)
+            print("  " + ", ".join(f"{m} {'-' if v is None else f'{v:.2f}'}"
+                                   for m, v in means.items())
+                  + f" | judge cost ${judged['cost']:.4f}", flush=True)
+        add_results_row(run_name, setup, results, cost, experiment.experiment_url, judged)
+        print(f"run {run}: {sum(r['passed'] for r in results)}/{len(results)} passed, "
+              f"cost ${cost:.4f}, {experiment.experiment_url}", flush=True)
+        all_results += results
 
-    print(f"\n===== {run_id}: {len(task_ids)} tasks x {args.runs} run(s), rules in {args.rules} =====")
-    print(summary(results, args.runs))
-    print(f"cost: ${total:.4f} total, ${total / max(len(session_costs), 1):.4f} per conversation"
-          + (f" ({missing} not found in LangFuse yet)" if missing else ""))
+    print(f"\n===== {stamp}: {len(task_ids)} tasks x {args.runs} run(s), {setup} =====")
+    print(summary(all_results, args.runs))
+    total = sum(r["cost"] or 0 for r in all_results)
+    print(f"cost: ${total:.4f} total, ${total / max(len(all_results), 1):.4f} per conversation")
 
     RESULTS.mkdir(parents=True, exist_ok=True)
-    out = RESULTS / f"{run_id}.json"
-    out.write_text(json.dumps({"run_id": run_id, "rules": args.rules, "runs": args.runs,
-                               "agent_model": os.environ["AGENT_MODEL"],
+    out = RESULTS / f"{stamp}-{args.rules}.json"
+    out.write_text(json.dumps({"stamp": stamp, "setup": setup, "rules": args.rules,
+                               "runs": args.runs, "agent_model": os.environ["AGENT_MODEL"],
                                "judge_model": os.environ["JUDGE_MODEL"],
-                               "results": results}, indent=1), encoding="utf-8")
-    print(f"saved: {out}")
+                               "results": all_results}, indent=1, default=str), encoding="utf-8")
+    print(f"saved: {out}  |  table: {RESULTS_TABLE}")
+    get_client().flush()
     engine.dispose()
     admin.dispose()
 

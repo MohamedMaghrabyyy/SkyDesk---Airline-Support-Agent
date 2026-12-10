@@ -1618,6 +1618,15 @@ def run_deepeval(tasks: dict[str, dict], client, new_conversation, ask_customer,
 
 If an import fails, check that metric's page on deepeval.com, because it changes often.
 
+**As built:** DeepEval runs on **every** experiment, not in its own separate run. `run.py` saves each conversation's full message list and trace ID; `evals/judge.py` scores saved conversations after each repetition and sends the scores to LangFuse (`deepeval_<metric>`, next to `passed`) and their averages to `experiments/results.md`. So the code above isn't used as written:
+
+- No second tracing system: DeepEval judges saved conversations, LangFuse stays the only tracer.
+- `StepEfficiencyMetric` needs DeepEval's own trace format, so step efficiency is a `GEval` over a plain step log (customer, tool calls, results, replies).
+- Tool and argument correctness count only changes that happened (`"done": true`). Previews never confirmed and calls the code refused changed nothing.
+- The input is labelled as the customer's script, and task completion gets only the customer's reason for calling as its `task`. Without that, the judge blamed SkyDesk for things the customer's script told the customer to do.
+
+**What the 3-task check showed:** about $0.003 per conversation for the judge. Answer and tool correctness matched what happened. Task completion was too generous: it believed SkyDesk's own explanations (0.85 for a wrong bag count and for a missed upgrade-then-cancel). Scores also moved between re-judgings of the same chats. So the code score stays the score; use DeepEval to find out why.
+
 **Check:** run 3 tests, look at the cost, and read the judge's reasons. Do you agree with them?
 
 **Step 6. Fix what fails.** Read the conversation first, then open it in LangFuse to see which step went wrong.
