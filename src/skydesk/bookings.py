@@ -1,15 +1,15 @@
 """The tools: everything the airline can do, as plain Python functions.
 
 Every tool takes (engine, user_id, ...) first. In Phase 3, make_tools() fills those two in
-for the logged-in customer, so Luna only ever passes the remaining arguments and can never
+for the logged-in customer, so SkyDesk only ever passes the remaining arguments and can never
 choose whose data she sees. Another customer's booking simply looks like "not found".
 
 A disallowed request raises ValueError("<plain reason>"); run_tool turns that into
-{"error": ...} for Luna to explain.
+{"error": ...} for SkyDesk to explain.
 
 The six write tools also take save=True. With save=False they do every check and every
 calculation inside a transaction, then roll it back: that's the preview the customer
-confirms in Phase 3. Luna never sees `save`; it isn't in the tool schemas.
+confirms in Phase 3. SkyDesk never sees `save`; it isn't in the tool schemas.
 """
 import secrets
 import string

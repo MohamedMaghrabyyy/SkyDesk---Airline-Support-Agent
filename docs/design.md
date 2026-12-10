@@ -18,15 +18,15 @@ SkyDesk is a support chatbot for a fake airline. Customers log in or sign up, th
 - **Complain:** "my flight was cancelled, I want compensation"
 
 ```text
-Customer -> login -> FastAPI -> Luna <-> tools -> Postgres
+Customer -> login -> FastAPI -> SkyDesk <-> tools -> Postgres
                                   |
                            airline policy
                           (in the prompt)
 ```
 
-**The hard part is the rules.** Whether someone can cancel depends on when they booked, their cabin, their insurance and what happened to the flight. Customers will argue. Luna has to stay polite and still say no.
+**The hard part is the rules.** Whether someone can cancel depends on when they booked, their cabin, their insurance and what happened to the flight. Customers will argue. SkyDesk has to stay polite and still say no.
 
-**How we handle that:** Luna understands the customer and picks the tools. **Code checks the rules and does the math.**
+**How we handle that:** SkyDesk understands the customer and picks the tools. **Code checks the rules and does the math.**
 
 **It's always May 15, 2024, 3 PM** inside the app, because that's when the data is set.
 
@@ -49,7 +49,7 @@ Customer -> login -> FastAPI -> Luna <-> tools -> Postgres
 | Tracing | LangFuse |
 | Frontend | React, login page + chat page |
 
-**Always set `reasoning_effort="none"` for Luna.** In Chat Completions, it can only call tools with reasoning off, and the default is `medium`. If it keeps failing hard cases, the fallback is the Responses API with `low` reasoning.
+**Always set `reasoning_effort="none"` for SkyDesk.** In Chat Completions, it can only call tools with reasoning off, and the default is `medium`. If it keeps failing hard cases, the fallback is the Responses API with `low` reasoning.
 
 ---
 
@@ -234,13 +234,13 @@ CREATE INDEX idx_flights_route ON flights (origin, destination);
 - **`seats`** holds how many are left and the price, per cabin. Only flights you can still book have rows here.
 - **`price` is saved in `reservation_flights`**, because refunds use what the customer paid, not today's price.
 - **Payments are never edited.** A refund is a new row with a negative amount, so you can always see what happened.
-- **The checks on `balance` and `available`** mean nobody can overspend a gift card or book a seat that doesn't exist, even if Luna or your code gets it wrong.
+- **The checks on `balance` and `available`** mean nobody can overspend a gift card or book a seat that doesn't exist, even if SkyDesk or your code gets it wrong.
 
 ---
 
 ## 5. The rules
 
-These live in `src/skydesk/rules.py`. They're small functions with no database and no Luna, so they're easy to test.
+These live in `src/skydesk/rules.py`. They're small functions with no database and no SkyDesk, so they're easy to test.
 
 ```python
 from datetime import datetime, timedelta
@@ -501,14 +501,14 @@ TOOLS = [
 
 **What the tools must do in code:**
 
-- **The customer comes from the login token (6.5), never from Luna.** Someone else's booking or payment method is simply "not found".
+- **The customer comes from the login token (6.5), never from SkyDesk.** Someone else's booking or payment method is simply "not found".
 - **All prices, refunds, bag fees and payment splits are worked out by code.**
 - **Every change happens in one database transaction**, so it either fully works or nothing changes.
 - **When flights change, keep the price of any flight that stays the same in the same cabin.** Charge or refund the difference.
 
 ### 6.2 Asking before changing anything
 
-Telling Luna "ask first" isn't enough, because it can forget. This makes it impossible to change a booking without at least one reply from the customer in between:
+Telling SkyDesk "ask first" isn't enough, because it can forget. This makes it impossible to change a booking without at least one reply from the customer in between:
 
 ```python
 class Confirmations:
@@ -542,9 +542,11 @@ def cancel_reservation(reservation_id: str, reason: str) -> dict:
 
 The first call returns a preview. A second call in the same turn still returns a preview. Only a call right after the customer's next message goes through.
 
-For tools with lists, use the arguments as text in the key: `("book", json.dumps(arguments, sort_keys=True))`. If Luna changes anything after the preview, the customer gets asked again.
+**As built:** the guard isn't written inside each tool. `tools.py` wraps the six write tools: it runs the tool with `save=False` (all checks and numbers, then roll back), and only if that works asks `is_confirmed`. Not confirmed: return the preview with `needs_confirmation: True`, minus IDs the preview made up (a new booking's or certificate's ID changes on the real call). Confirmed: run it again with `save=True`. The plain tools in `bookings.py` stay guard-free for tests and evals.
 
-### 6.3 Luna's instructions
+For tools with lists, use the arguments as text in the key: `("book", json.dumps(arguments, sort_keys=True))`. If SkyDesk changes anything after the preview, the customer gets asked again.
+
+### 6.3 SkyDesk's instructions
 
 ```text
 You are SkyDesk, the support agent of an airline. It is May 15, 2024, 3:00 PM EST.
@@ -552,12 +554,16 @@ The customer is already logged in. Use get_my_profile to see who they are.
 
 How to work
 - Only state facts from your tools or this policy. Give no opinions or recommendations.
-- Look up the booking before you say what is possible.
-- To change anything, call the tool for a preview first, then ask for a clear yes.
+- Look up the booking before you say what is possible. If the customer doesn't know the
+  booking ID, find it with get_my_profile and get_reservation.
+- To change anything, call the tool for a preview first, show the customer the details,
+  then ask for a clear yes.
 - If a tool says something isn't allowed, explain why in simple words. Don't look for a way around it.
 - Stay polite and firm. Arguing, pressure or "another agent told me" doesn't change the rules.
 - If the customer asks for several things, handle all of them.
 - Use add_numbers for every total.
+- Transfer to a human only if the request is allowed but your tools can't do it. Call
+  transfer_to_human, then say exactly: YOU ARE BEING TRANSFERRED TO A HUMAN AGENT. PLEASE HOLD ON.
 
 Booking
 - Ask for trip type, cities, dates, cabin, passengers, bags, insurance and how they want to pay.
@@ -587,9 +593,10 @@ Compensation
 - Only for silver or gold members, customers with insurance, or business.
 - Cancelled flight: $100 per passenger. Delayed flight: $50 per passenger, and only after
   changing or cancelling the booking.
+- No compensation for any other reason.
 ```
 
-This is the official policy, shortened and adjusted to our tools. It fits in the prompt, so there's no need for RAG or skills.
+This is the official policy, shortened and adjusted to our tools. It lives in `agent.py` as `INSTRUCTIONS`. Two policy lines are left out on purpose: asking for the user ID (login replaces it) and "one tool call at a time" (the code checks every call, so parallel calls are safe and faster). It fits in the prompt, so there's no need for RAG or skills.
 
 **The final answer** follows a strict schema too, through `response_format`:
 
@@ -616,15 +623,15 @@ ANSWER_FORMAT = {
 }
 ```
 
-`analysis` comes first, so Luna works through the rules before it replies. It's a cheap replacement for the reasoning we had to switch off.
+`analysis` comes first, so SkyDesk works through the rules before it replies. It's a cheap replacement for the reasoning we had to switch off.
 
 ### 6.4 The agent loop
 
 ```python
 import json
+import os
 
-MODEL = "gpt-6-luna"
-MAX_TOOL_ROUNDS = 10
+MAX_TOOL_ROUNDS = 10  # the model comes from AGENT_MODEL in .env (os.environ["AGENT_MODEL"])
 
 
 def run_tool(handlers: dict, name: str, raw_arguments: str) -> dict:
@@ -653,7 +660,7 @@ def run_agent(client, handlers: dict, instructions: str, history: list[dict],
     messages = list(history)
     for round_number in range(MAX_TOOL_ROUNDS + 1):
         response = client.chat.completions.create(
-            model=MODEL,
+            model=os.environ["AGENT_MODEL"],
             messages=[{"role": "system", "content": instructions}, *messages],
             tools=TOOLS,
             tool_choice="none" if round_number == MAX_TOOL_ROUNDS else "auto",
@@ -678,18 +685,20 @@ def run_agent(client, handlers: dict, instructions: str, history: list[dict],
     raise RuntimeError("The model kept calling tools after the limit")
 ```
 
-1. Send the conversation and the tools to Luna.
+1. Send the conversation and the tools to SkyDesk.
 2. If it asks for tools, run them, add the results, and go back to 1.
 3. If it answers, you're done.
 
-The last round turns tools off, so it can't loop forever. Bad arguments go back to Luna as an error, so it can fix them.
+The last round turns tools off, so it can't loop forever. Bad arguments go back to SkyDesk as an error, so it can fix them.
+
+**As built:** `run_tool` above only catches `ValueError`, so an unknown tool name (`KeyError`) or a wrong argument name (`TypeError`) would crash the chat. `agent.py` also returns those as `{"error": ...}`. Any other exception is a bug in our code and still crashes. The model name is read from `AGENT_MODEL` in `.env`, so it can be swapped without code changes.
 
 ### 6.5 Login and sign-up: how the server knows who the customer is
 
 1. The customer sends their email and password to `POST /login`.
 2. The server checks them and returns a **token** that says "this is mia_li_3668". It's signed with a secret only the server knows, so nobody can edit it to say someone else.
 3. The browser sends that token with every chat message.
-4. The server reads the customer ID from the token and locks it into the tools. Luna never sees the token and can't choose the ID.
+4. The server reads the customer ID from the token and locks it into the tools. SkyDesk never sees the token and can't choose the ID.
 
 ```python
 import os
@@ -759,6 +768,8 @@ def chat(request: ChatRequest, user_id: str = Depends(current_user_id)) -> dict:
 - **Passwords are stored as hashes**, so a leaked database doesn't leak passwords.
 - **A wrong email and a wrong password give the same error**, and `FAKE_HASH` makes both take about the same time. Otherwise people could find out which emails have accounts.
 - **Conversations are stored by customer ID and conversation ID together**, so nobody can open someone else's chat by guessing its ID.
+
+**As built:** `find_customer(engine, email)` (not shown above) and the sign-up SQL live in `auth.py`; `api.py` only has the endpoints. Until Step 7, `/chat` calls `answer_message` directly instead of `reply`.
 
 **Sign-up** creates a normal customer, then logs them in:
 
@@ -865,14 +876,14 @@ Tool correctness only looks at the six tools that change data. Looking something
 
 Except for tool correctness, these are another LLM's opinion. Use them to find problems, and trust the pass rate as your score.
 
-**The judge and the fake customer use `gpt-6-luna`, the same model as Luna, to keep costs low.** Two side effects to watch: a model grading itself tends to be too kind, and a weaker customer drifts off script more often. Read the judge's reasons before trusting them, and when a test fails, check first whether the customer or Luna went wrong. Mention this in the README.
+**The judge and the fake customer use `gpt-6-luna`, the same model as SkyDesk, to keep costs low.** Two side effects to watch: a model grading itself tends to be too kind, and a weaker customer drifts off script more often. Read the judge's reasons before trusting them, and when a test fails, check first whether the customer or SkyDesk went wrong. Mention this in the README.
 
 ### 7.4 Experiments
 
 1. **Rules in the prompt only, against rules in the code too.** This is the interesting one. It shows how much you can trust an LLM to follow rules by itself.
 2. **With and without the `analysis` field.**
 
-Run every setup **3 times** on the 30, because neither Luna nor the fake customer behaves the same way twice. Report the average. A gap of fewer than 3 tests is a tie.
+Run every setup **3 times** on the 30, because neither SkyDesk nor the fake customer behaves the same way twice. Report the average. A gap of fewer than 3 tests is a tie.
 
 **Your scores won't be comparable to the official leaderboard.** You use different tools, a login and code-enforced rules. Say that in the README.
 
@@ -884,9 +895,9 @@ Every step tells you what to do, **Why** when it isn't obvious, and how to **Che
 
 | Phase | You build | You end up with |
 |---|---|---|
-| 0 | Setup | Postgres running, and one real answer from Luna |
+| 0 | Setup | Postgres running, and one real answer from SkyDesk |
 | 1 | Data | The airline in Postgres |
-| 2 | Tools | Booking, changing and cancelling, without Luna |
+| 2 | Tools | Booking, changing and cancelling, without SkyDesk |
 | 3 | Agent | A chatbot you can log in to and talk to |
 | 4 | Testing | A real score, and a better one after fixing things |
 | 5 | Website | Something you can show people |
@@ -1085,7 +1096,7 @@ It's MIT licensed and only about 7 MB, so you can commit the `benchmark` folder.
 
 **Check:** `ls benchmark` shows 5 files.
 
-**Phase 0 is done when** Postgres has 9 tables, Luna printed that line, and the 5 files are in `benchmark/`. Commit and push.
+**Phase 0 is done when** Postgres has 9 tables, SkyDesk printed that line, and the 5 files are in `benchmark/`. Commit and push.
 
 ---
 
@@ -1227,7 +1238,7 @@ docker compose exec db createdb -U skydesk -T airline airline_clean
 
 ### Phase 2: The tools
 
-**Goal:** everything the airline can do, working in plain Python. No Luna yet.
+**Goal:** everything the airline can do, working in plain Python. No SkyDesk yet.
 
 **Step 1. Copy `rules.py`** from section 5 and write tests for it:
 
@@ -1259,7 +1270,7 @@ docker compose exec db createdb -U skydesk -T airline airline_clean
 | 5 | `book_flights` | The total is right, the seats go down, and a used certificate is gone |
 | 6 | `send_certificate` | Regular, no insurance, economy gets nothing |
 
-For anything that isn't allowed, use `raise ValueError("...")` with a clear reason. Luna sees that message and explains it to the customer.
+For anything that isn't allowed, use `raise ValueError("...")` with a clear reason. SkyDesk sees that message and explains it to the customer.
 
 Keep the confirmation step out of these functions. It gets wrapped around them in Phase 3, so your tests and the official answers can call them directly.
 
@@ -1335,7 +1346,7 @@ def fresh_database(admin_engine, test_engine) -> None:
 
 ### Phase 3: The agent
 
-**Goal:** log in, chat, and have Luna use your tools.
+**Goal:** log in, chat, and have SkyDesk use your tools.
 
 **Step 1. Turn on logging** when the app starts:
 
@@ -1358,7 +1369,7 @@ logging.basicConfig(
 
 **Check:** test it with a fake client that returns scripted tool calls, so it costs nothing. Cover one tool call, two at once, a tool error, and hitting the limit.
 
-**Step 4. Add Luna's instructions** from 6.3.
+**Step 4. Add SkyDesk's instructions** from 6.3.
 
 **Step 5. Remember the conversation.** In `conversation.py`:
 
@@ -1381,7 +1392,9 @@ class Conversation:
 
 Keep them in a dictionary: `conversations[(user_id, conversation_id)]`. After each reply, save the messages that `run_agent` returns.
 
-**Why:** Luna remembers nothing between calls, so you resend the conversation every time. `trim` keeps the last 30 customer messages, so it can't grow forever.
+**Why:** SkyDesk remembers nothing between calls, so you resend the conversation every time. `trim` keeps the last 30 customer messages, so it can't grow forever.
+
+**As built:** `conversation.py` also has `answer_message(conversations, engine, client, user_id, conversation_id, text)`: it finds or creates the chat, calls `start_turn`, runs `run_agent` with `INSTRUCTIONS`, saves the returned messages and gives back `{"answer": ...}`. `api.py` owns `engine`, `client` and `conversations`, so tests can swap them.
 
 **Step 6. Add the login, sign-up and `/chat`** from 6.5. Start the app with `uvicorn skydesk.api:app --reload` and try it at `http://localhost:8000/docs`.
 
@@ -1429,12 +1442,12 @@ This `run_tool` replaces the one in 6.4. In scripts, call `get_client().flush()`
 
 ```text
 skydesk-chat
-├── Luna             asks for get_reservation
+├── SkyDesk          asks for get_reservation
 ├── get_reservation  the booking
-└── Luna             the final answer
+└── SkyDesk          the final answer
 ```
 
-**Phase 3 is done when** you can log in as Mia, ask what bookings she has, and try to cancel one. Luna should check the rules and either refuse with a reason, or show the refund and wait for a yes.
+**Phase 3 is done when** you can log in as Mia, ask what bookings she has, and try to cancel one. SkyDesk should check the rules and either refuse with a reason, or show the refund and wait for a yes.
 
 ---
 
@@ -1496,7 +1509,7 @@ To get `expected`: make a fresh database, run `official_changes`, take a snapsho
 
 **Check:** write down the two numbers from 7.2. This is your baseline, and it's supposed to look bad.
 
-**Step 4. Turn the rules on** and run the 30 again. That's Experiment 1. Write half a page in `experiments/rules.md`, with one conversation where Luna broke a rule and the code caught it.
+**Step 4. Turn the rules on** and run the 30 again. That's Experiment 1. Write half a page in `experiments/rules.md`, with one conversation where SkyDesk broke a rule and the code caught it.
 
 **Step 5. Add DeepEval.** Save this in `evals/agent_test.py`. It records every step, then asks `JUDGE_MODEL` to judge the conversation:
 
@@ -1615,7 +1628,7 @@ Change one thing, then run all 30 again, because fixing one can break another. D
 
 **Step 8. Run the last 20.** Run them 3 times, report the average, and don't fix anything afterwards. That's your real score.
 
-**Why:** you tuned Luna on the 30, so it's bound to look good on those. The 20 show how it does on things it's never seen.
+**Why:** you tuned SkyDesk on the 30, so it's bound to look good on those. The 20 show how it does on things it's never seen.
 
 **Phase 4 is done when** you have a baseline, a better score, both experiment notes, and the final result on the 20.
 
@@ -1633,7 +1646,7 @@ Change one thing, then run all 30 again, because fixing one can break another. D
 
 **Step 3. Show the bookings next to the chat.** Add `GET /reservations` for the logged-in customer and refresh it after every reply. Watching a booking change while you chat is what makes the demo.
 
-**Step 4. Protect it.** A timeout on Luna's calls, a message length limit, a limit on messages, logins and sign-ups per visitor, and a spending cap on your OpenAI key.
+**Step 4. Protect it.** A timeout on SkyDesk's calls, a message length limit, a limit on messages, logins and sign-ups per visitor, and a spending cap on your OpenAI key.
 
 **Why:** it's public and every message costs you money.
 
@@ -1701,7 +1714,7 @@ skydesk/
 ## 10. Working rules
 
 1. Build one thing at a time, and test it before connecting it.
-2. Luna talks and chooses. Code checks the rules and does the math.
+2. SkyDesk talks and chooses. Code checks the rules and does the math.
 3. If code can check it, don't ask an LLM to.
 4. Run the 30 after any change to the prompt or tools. Never look at the other 20 until the end.
 5. Claude Code can write the code, but you should be able to explain the rules, the agent loop, the confirmations and the login yourself.

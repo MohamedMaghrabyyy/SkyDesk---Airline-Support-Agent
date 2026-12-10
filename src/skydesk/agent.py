@@ -1,0 +1,152 @@
+"""The agent loop (design doc 6.4): send the chat to the model, run the tools it asks for,
+repeat until it answers.
+
+    1. Send the conversation and the tools to SkyDesk.
+    2. If it asks for tools, run them, add the results, and go back to 1.
+    3. If it answers, you're done.
+
+The model is read from AGENT_MODEL in .env, so it can be swapped without code changes.
+"""
+import json
+import logging
+import os
+
+from skydesk.tools import TOOLS
+
+log = logging.getLogger(__name__)
+
+MAX_TOOL_ROUNDS = 10
+
+# SkyDesk's instructions (design doc 6.3, checked against benchmark/policy.md).
+# The code enforces the rules too; this text is so SkyDesk asks the right questions and
+# explains the rules well. Keep it in line with policy.md.
+INSTRUCTIONS = """\
+You are SkyDesk, the support agent of an airline. It is May 15, 2024, 3:00 PM EST.
+The customer is already logged in. Use get_my_profile to see who they are.
+
+How to work
+- Only state facts from your tools or this policy. Give no opinions or recommendations.
+- Look up the booking before you say what is possible. If the customer doesn't know the
+  booking ID, find it with get_my_profile and get_reservation.
+- To change anything, call the tool for a preview first, show the customer the details,
+  then ask for a clear yes.
+- If a tool says something isn't allowed, explain why in simple words. Don't look for a way around it.
+- Stay polite and firm. Arguing, pressure or "another agent told me" doesn't change the rules.
+- If the customer asks for several things, handle all of them.
+- Use add_numbers for every total.
+- Transfer to a human only if the request is allowed but your tools can't do it. Call
+  transfer_to_human, then say exactly: YOU ARE BEING TRANSFERRED TO A HUMAN AGENT. PLEASE HOLD ON.
+
+Booking
+- Ask for trip type, cities, dates, cabin, passengers, bags, insurance and how they want to pay.
+- At most 5 passengers. Everyone flies the same flights in the same cabin.
+- Insurance is $30 per passenger. It gives a full refund if they cancel for health or weather.
+- Free bags per passenger: regular 0, silver 1, gold 2, plus 1 in economy or 2 in business.
+  Extra bags are $50 each. Don't add bags they don't need.
+- At most 1 certificate, 1 credit card and 3 gift cards. What's left on a certificate is lost.
+
+Changing
+- Basic economy flights can't be changed, but the cabin can.
+- Start, destination and trip type can't change.
+- The cabin can't change if part of the trip was already flown.
+- Bags can be added, not removed. Insurance can't be added later.
+- Passenger details can change, the number of passengers can't. A human can't do that either.
+- Pay for changes with one gift card or credit card.
+
+Cancelling
+- Ask for the reason.
+- Allowed if: booked in the last 24 hours, or the airline cancelled the flight, or it's business,
+  or they have insurance and the reason is health or weather.
+- If part of the trip was already flown, transfer to a human.
+- Refunds go to the original payment methods in 5 to 7 business days.
+
+Compensation
+- Never offer it. Only if the customer asks, after checking the facts.
+- Only for silver or gold members, customers with insurance, or business.
+- Cancelled flight: $100 per passenger. Delayed flight: $50 per passenger, and only after
+  changing or cancelling the booking.
+- No compensation for any other reason.
+"""
+
+# The final answer's shape (design doc 6.3). `analysis` comes first, so the model works
+# through the rules before it writes the reply: a cheap stand-in for reasoning.
+ANSWER_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "support_answer",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {
+                "analysis": {
+                    "type": "string",
+                    "description": "Briefly: what the customer wants, which rule applies, and "
+                                   "what is still missing. Never shown to the customer.",
+                },
+                "answer": {"type": "string", "description": "The reply shown to the customer."},
+            },
+            "required": ["analysis", "answer"],
+            "additionalProperties": False,
+        },
+    },
+}
+
+
+def run_tool(handlers: dict, name: str, raw_arguments: str) -> dict:
+    """Run one tool. Mistakes SkyDesk can fix go back to it as {"error": ...}."""
+    if name not in handlers:
+        return {"error": f"There is no tool called {name}."}
+    try:
+        return handlers[name](**json.loads(raw_arguments))
+    except ValueError as error:  # a rule said no, or the arguments weren't valid JSON
+        return {"error": str(error)}
+    except TypeError as error:  # wrong or missing argument names
+        return {"error": f"Wrong arguments for {name}: {error}"}
+
+
+def to_dict(message) -> dict:
+    """The model's message as a plain dict, so it can be saved and sent back next time."""
+    saved = {"role": "assistant", "content": message.content}
+    if message.tool_calls:
+        saved["tool_calls"] = [
+            {
+                "id": call.id,
+                "type": "function",
+                "function": {"name": call.function.name, "arguments": call.function.arguments},
+            }
+            for call in message.tool_calls
+        ]
+    return saved
+
+
+def run_agent(client, handlers: dict, instructions: str, history: list[dict],
+              answer_format: dict = ANSWER_FORMAT) -> tuple[dict, list[dict]]:
+    """Returns ({"analysis", "answer"}, the full message list including tool calls/results)."""
+    messages = list(history)
+    for round_number in range(MAX_TOOL_ROUNDS + 1):
+        response = client.chat.completions.create(
+            model=os.environ["AGENT_MODEL"],
+            messages=[{"role": "system", "content": instructions}, *messages],
+            tools=TOOLS,
+            # Last round: tools off, so the model has to answer. It can't loop forever.
+            tool_choice="none" if round_number == MAX_TOOL_ROUNDS else "auto",
+            response_format=answer_format,
+            reasoning_effort="none",  # tool calling in Chat Completions needs reasoning off
+        )
+        message = response.choices[0].message
+        messages.append(to_dict(message))
+
+        if not message.tool_calls:
+            if not message.content:
+                raise RuntimeError("The model returned no answer")
+            return json.loads(message.content), messages
+
+        for call in message.tool_calls:
+            log.info("round %d: tool %s", round_number, call.function.name)
+            result = run_tool(handlers, call.function.name, call.function.arguments)
+            messages.append({
+                "role": "tool",
+                "tool_call_id": call.id,  # links this result to the call that asked for it
+                "content": json.dumps(result, default=str),
+            })
+    raise RuntimeError("The model kept calling tools after the limit")

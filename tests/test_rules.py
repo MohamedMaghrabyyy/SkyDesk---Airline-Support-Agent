@@ -1,4 +1,4 @@
-"""Tests for rules.py. No database, no Luna: just inputs and expected answers."""
+"""Tests for rules.py. No database, no SkyDesk: just inputs and expected answers."""
 from datetime import timedelta
 
 import pytest
