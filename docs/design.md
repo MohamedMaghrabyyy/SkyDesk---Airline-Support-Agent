@@ -1488,6 +1488,8 @@ def run_conversation(task: dict, ask_customer, agent_reply, max_turns: int = 25)
 
 `ask_customer` calls `JUDGE_MODEL` with the prompt. From its side, the agent's messages are the `user` and its own are the `assistant`.
 
+**As built:** `task["user_scenario"]["instructions"]` is a dict (reason_for_call, known_info, unknown_info, task_instructions, domain), so pasting it in would show the customer raw Python. `script_of(task)` turns it into readable sections instead. `evals/run.py` plays tasks on a fresh `airline_test`, refuses the held-out 20 unless `--final` is given, and traces every run in LangFuse with the tag `eval`.
+
 **Check:** run test 0 and read the conversation. The customer should sound human and argue about the insurance.
 
 **Step 2. Write the pass check.** Save this in `evals/score.py`:
