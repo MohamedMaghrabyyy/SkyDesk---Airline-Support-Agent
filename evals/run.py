@@ -18,7 +18,14 @@ Where the results go:
   LangFuse as deepeval_<metric>, and their averages into results.md. --no-judge skips it.
 - experiments/results.md: one row per repetition (committed to git).
 - experiments/setups.md: one row per setup: averages over the runs, pass^k, total cost.
-- data/runs/<run_id>.json: everything, including transcripts (gitignored).
+- data/runs/<stamp>-<rules>.json: everything, including transcripts (gitignored). It is
+  written after every task, so a crash loses at most the task that was playing. Finish a
+  stopped run with:
+
+    python evals/run.py --resume data/runs/<stamp>-<rules>.json
+
+  The setup (tasks, runs, rules, note) comes from the file. Finished runs and saved tasks
+  are skipped; the rest are played and added to the same LangFuse experiments.
 """
 import skydesk.config  # noqa: F401  (loads .env first)
 
@@ -204,8 +211,8 @@ def score_facts(*, output, **kwargs):
     return {"name": "facts_ok", "value": float(output["said_ok"])}
 
 
-def score_run(*, item_results, **kwargs):
-    everything = [r.output for r in item_results if r.output]
+def run_scores(everything: list[dict]) -> list[dict]:
+    """Pass rates for one whole run (on --resume: the saved tasks and the new ones together)."""
     outputs = completed(everything)
     act = [o for o in outputs if o["should_act"]]
     refuse = [o for o in outputs if not o["should_act"]]
@@ -219,6 +226,14 @@ def score_run(*, item_results, **kwargs):
     scores.append({"name": "crashed", "value": float(len(everything) - len(outputs)),
                    "comment": "conversations broken by an API error; left out of the rates"})
     return scores
+
+
+def save(path: Path, state: dict) -> None:
+    """Write the run file whole: to a temporary file first, then swap it in, so a crash
+    halfway through writing never leaves a broken file."""
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(state, indent=1, default=str), encoding="utf-8")
+    temporary.replace(path)
 
 
 def add_results_row(run_name: str, setup: str, results: list[dict], cost: float, url,
@@ -262,14 +277,36 @@ def add_results_row(run_name: str, setup: str, results: list[dict], cost: float,
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("task_ids", nargs="*", help="default: all allowed tasks")
-    parser.add_argument("--runs", type=int, default=1)
-    parser.add_argument("--rules", choices=["code", "prompt"], default="code",
-                        help="prompt = Experiment 1 baseline, policy checks off in the tools")
-    parser.add_argument("--note", default="", help="what's different in this setup, for results.md")
+    parser.add_argument("--runs", type=int, help="default: 1")
+    parser.add_argument("--rules", choices=["code", "prompt"],
+                        help="default: code. prompt = Experiment 1 baseline, policy checks off in the tools")
+    parser.add_argument("--note", help="what's different in this setup, for results.md")
     parser.add_argument("--show", action="store_true", help="print each conversation")
     parser.add_argument("--no-judge", action="store_true", help="skip DeepEval")
     parser.add_argument("--final", action="store_true", help="the held-out 20, final run only")
+    parser.add_argument("--resume", metavar="FILE", help="finish a stopped run from its data/runs file")
     args = parser.parse_args()
+
+    if args.resume:
+        given = [name for name, value in (("task IDs", args.task_ids), ("--runs", args.runs),
+                                          ("--rules", args.rules), ("--note", args.note),
+                                          ("--final", args.final)) if value]
+        if given:
+            raise SystemExit(f"--resume takes the setup from the saved file; leave out {', '.join(given)}.")
+        out = Path(args.resume)
+        state = json.loads(out.read_text(encoding="utf-8"))
+        if "task_ids" not in state:
+            raise SystemExit(f"{out} was saved before --resume existed; it can't be resumed.")
+        if state["complete"]:
+            raise SystemExit(f"{out} is already finished.")
+        for key in ("AGENT_MODEL", "JUDGE_MODEL"):
+            if state[key.lower()] != os.environ[key]:
+                raise SystemExit(f"{key} is {os.environ[key]} now but the run used "
+                                 f"{state[key.lower()]}; change .env back to resume it.")
+        args.task_ids, args.runs, args.rules = state["task_ids"], state["runs"], state["rules"]
+        args.note, args.final = state["note"], state["final"]
+    else:
+        args.runs, args.rules, args.note = args.runs or 1, args.rules or "code", args.note or ""
 
     allowed = allowed_ids(args.final)
     task_ids = args.task_ids or allowed
@@ -285,22 +322,48 @@ def main() -> None:
     with engine.connect() as connection:
         user_ids = list(connection.execute(text("SELECT user_id FROM users")).scalars())
 
-    stamp = datetime.now().strftime("%Y%m%d-%H%M")
     setup = f"rules in {args.rules}" + (f", {args.note}" if args.note else "")
-    all_results = []
+    if args.resume:
+        stamp = state["stamp"]
+        # A task that was playing when the run stopped already has a LangFuse session with
+        # some calls in it; new sessions get this suffix so their cost isn't mixed with it.
+        suffix = ":resumed-" + datetime.now().strftime("%Y%m%d-%H%M")
+    else:
+        stamp, suffix = datetime.now().strftime("%Y%m%d-%H%M"), ""
+        RESULTS.mkdir(parents=True, exist_ok=True)
+        out = RESULTS / f"{stamp}-{args.rules}.json"
+        if out.exists():
+            raise SystemExit(f"{out} already exists; wait a minute or resume it with --resume.")
+        state = {"stamp": stamp, "setup": setup, "rules": args.rules, "note": args.note,
+                 "final": args.final, "runs": args.runs, "task_ids": task_ids,
+                 "agent_model": os.environ["AGENT_MODEL"], "judge_model": os.environ["JUDGE_MODEL"],
+                 "finished_runs": [], "experiment_urls": {}, "complete": False, "results": []}
+        save(out, state)
+    print(f"saving to {out} after every task", flush=True)
+
     for run in range(1, args.runs + 1):
         run_name = f"{args.rules}-rules{'-' + args.note.replace(' ', '-') if args.note else ''} " \
                    f"run {run}/{args.runs} ({stamp})"
-        results = []
+        results = [r for r in state["results"] if r["run"] == run]  # saved before a resume
+        if run in state["finished_runs"]:
+            print(f"run {run}: finished before, skipped", flush=True)
+            continue
+        saved_ids = {r["task_id"] for r in results}
+        todo = [task_id for task_id in task_ids if task_id not in saved_ids]
+        if saved_ids:
+            print(f"run {run}: {len(saved_ids)} tasks saved before, playing the other {len(todo)}",
+                  flush=True)
 
         def task_fn(*, item, **kwargs):
             task = tasks[item.input["task_id"]]
-            session_id = f"eval:{stamp}:{args.rules}:run{run}:task{task['id']}"
+            session_id = f"eval:{stamp}:{args.rules}:run{run}:task{task['id']}{suffix}"
             result = run_one(task, admin, engine, customer_of(task, user_ids), client,
                              args.rules, session_id)
             result["run"] = run
             result["trace_id"] = get_client().get_current_trace_id()  # for DeepEval's scores
             results.append(result)
+            state["results"].append(result)  # the same dict: later changes reach both lists
+            save(out, state)
             mark = "PASS" if result["passed"] else "FAIL"
             why = "" if result["passed"] else (
                 " (crashed)" if result["error"] else
@@ -315,15 +378,23 @@ def main() -> None:
                 print(result["error"])
             return result
 
-        experiment = get_client().run_experiment(
-            name=DATASETS[args.final], run_name=run_name, description=setup,
-            data=[items[task_id] for task_id in task_ids], task=task_fn,
-            evaluators=[score_passed, score_database, score_facts], run_evaluators=[score_run],
-            max_concurrency=1,  # one airline_test database: one conversation at a time
-            metadata={"rules": args.rules, "note": args.note,
-                      "agent_model": os.environ["AGENT_MODEL"],
-                      "judge_model": os.environ["JUDGE_MODEL"]},
-        )
+        def score_run(**kwargs):
+            # LangFuse passes only this call's tasks; after a resume the run has more.
+            return run_scores(results)
+
+        if todo:  # the same run_name puts a resumed run's tasks in the same LangFuse experiment
+            experiment = get_client().run_experiment(
+                name=DATASETS[args.final], run_name=run_name, description=setup,
+                data=[items[task_id] for task_id in todo], task=task_fn,
+                evaluators=[score_passed, score_database, score_facts], run_evaluators=[score_run],
+                max_concurrency=1,  # one airline_test database: one conversation at a time
+                metadata={"rules": args.rules, "note": args.note,
+                          "agent_model": os.environ["AGENT_MODEL"],
+                          "judge_model": os.environ["JUDGE_MODEL"]},
+            )
+            state["experiment_urls"][str(run)] = experiment.experiment_url
+            save(out, state)
+        url = state["experiment_urls"].get(str(run))
         session_costs = costs([r["session_id"] for r in results])
         for r in results:
             r["cost"] = session_costs.get(r["session_id"])
@@ -336,25 +407,23 @@ def main() -> None:
             print("  " + ", ".join(f"{m} {'-' if v is None else f'{v:.2f}'}"
                                    for m, v in means.items())
                   + f" | judge cost ${judged['cost']:.4f}", flush=True)
-        add_results_row(run_name, setup, results, cost, experiment.experiment_url, judged)
+        add_results_row(run_name, setup, results, cost, url, judged)
+        state["finished_runs"].append(run)
+        save(out, state)
         print(f"run {run}: {sum(r['passed'] for r in results)}/{len(completed(results))} passed "
               f"({len(results) - len(completed(results))} crashed), "
-              f"cost ${cost:.4f}, {experiment.experiment_url}", flush=True)
-        all_results += results
+              f"cost ${cost:.4f}, {url}", flush=True)
 
+    all_results = state["results"]
     print(f"\n===== {stamp}: {len(task_ids)} tasks x {args.runs} run(s), {setup} =====")
     print(summary(all_results, args.runs))
     total = sum(r["cost"] or 0 for r in all_results)
     print(f"cost: ${total:.4f} total, ${total / max(len(all_results), 1):.4f} per conversation")
 
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    out = RESULTS / f"{stamp}-{args.rules}.json"
-    out.write_text(json.dumps({"stamp": stamp, "setup": setup, "rules": args.rules,
-                               "runs": args.runs, "agent_model": os.environ["AGENT_MODEL"],
-                               "judge_model": os.environ["JUDGE_MODEL"],
-                               "results": all_results}, indent=1, default=str), encoding="utf-8")
     if args.runs > 1 or len(task_ids) == len(allowed):  # a real setup, not a quick check
-        add_setup_row(json.loads(out.read_text(encoding="utf-8")))
+        add_setup_row(json.loads(json.dumps(state, default=str)))
+    state["complete"] = True
+    save(out, state)
     print(f"saved: {out}  |  tables: {RESULTS_TABLE}, {RESULTS_TABLE.parent / 'setups.md'}")
     get_client().flush()
     engine.dispose()
