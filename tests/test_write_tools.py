@@ -38,7 +38,7 @@ def card_of(engine, user_id, source):
 # ---------- 1. cancel_reservation ----------
 # 0BMOWC: daiki_li_5039, regular, economy, insured, paid by gift card, not flown yet.
 
-def test_cancel_refunds_with_negative_payments_and_gift_card_money_goes_back(engine):
+def test_cancel_refunds_with_negative_payments_but_balances_wait_5_to_7_days(engine):
     before = get_reservation(engine, "daiki_li_5039", "0BMOWC")
     paid = {p["payment_id"]: p["amount"] for p in before["payments"]}
     balances = {pid: balance(engine, pid) for pid in paid}
@@ -52,8 +52,8 @@ def test_cancel_refunds_with_negative_payments_and_gift_card_money_goes_back(eng
         {"payment_id": pid, "amount": -amount} for pid, amount in paid.items()
     ]
     assert result["refund_total"] == sum(paid.values())
-    for pid, amount in paid.items():
-        assert balance(engine, pid) == balances[pid] + amount            # money is back
+    for pid in paid:
+        assert balance(engine, pid) == balances[pid]                     # arrives in 5-7 days
 
 
 def test_cancel_refused_without_a_covered_reason(engine):

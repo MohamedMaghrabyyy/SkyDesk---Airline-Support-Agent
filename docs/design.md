@@ -1252,7 +1252,7 @@ docker compose exec db createdb -U skydesk -T airline airline_clean
 
 | Order | Tool | Test that |
 |---|---|---|
-| 1 | `cancel_reservation` | Refunds are new negative payments, and gift card money goes back |
+| 1 | `cancel_reservation` | Refunds are new negative payments; balances don't change yet (policy: refunds arrive in 5 to 7 business days) |
 | 2 | `change_passengers` | A different number of passengers is refused |
 | 3 | `add_bags` | Fewer bags is refused, and only the extra paid bags cost money |
 | 4 | `change_flights` | Basic economy can change cabin but not flights, and the price difference is right |

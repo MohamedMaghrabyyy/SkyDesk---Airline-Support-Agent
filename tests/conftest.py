@@ -4,29 +4,21 @@ pytest runs this automatically. Tests that ask for `engine` get a connection to 
 airline_test, so a test that cancels a booking can't affect the next one, and nothing can
 ever change airline (the app) or airline_clean (the master).
 """
-import skydesk.config  # noqa: F401  (loads .env first)
-
-import os
-
 import pytest
-from sqlalchemy import create_engine, make_url, text
 
-URL = make_url(os.environ["DATABASE_URL"])
+from skydesk.db import fresh_database, get_admin_engine, get_engine
 
 
 @pytest.fixture(scope="session")
 def admin():
-    """Connects to the built-in 'postgres' database, to create and drop the others."""
-    admin_engine = create_engine(URL.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    admin_engine = get_admin_engine()
     yield admin_engine
     admin_engine.dispose()
 
 
 @pytest.fixture
 def engine(admin):
-    with admin.connect() as connection:
-        connection.execute(text("DROP DATABASE IF EXISTS airline_test WITH (FORCE)"))
-        connection.execute(text("CREATE DATABASE airline_test TEMPLATE airline_clean"))
-    test_engine = create_engine(URL.set(database="airline_test"))
+    test_engine = get_engine("airline_test")
+    fresh_database(admin, test_engine)
     yield test_engine
     test_engine.dispose()

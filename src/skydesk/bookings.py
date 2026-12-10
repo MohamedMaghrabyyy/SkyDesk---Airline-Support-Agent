@@ -352,11 +352,11 @@ def cancel_reservation(engine, user_id: str, reservation_id: str, reason: str,
         reservation, statuses = active_reservation(connection, user_id, reservation_id)
         check_cancel(reservation, statuses, reason)
 
-        # Refund = a new negative row for every payment, back to the same method.
+        # Refund = a new negative row for every payment, to the same method. Balances don't
+        # change now: the policy says refunds arrive "within 5 to 7 business days".
         refunds = [(p["payment_id"], -p["amount"]) for p in reservation["payments"]]
         for payment_id, amount in refunds:
             add_payment(connection, reservation_id, payment_id, amount)
-            change_balance(connection, payment_id, -amount)  # gift card money goes back
 
         seats = {(f["flight_number"], f["date"], reservation["cabin"]) for f in reservation["flights"]}
         move_seats(connection, old=seats, new=set(), passengers=len(reservation["passengers"]))
