@@ -39,9 +39,11 @@ def check_route(origin: str, destination: str, trip_type: str, legs: list[tuple[
         raise ValueError(f"These flights don't make a {trip_type} from {origin} to {destination}.")
 
 
-def split_payment(total: int, methods: list[dict]) -> list[tuple[str, int]]:
+def split_payment(total: int, methods: list[dict], limit_methods: bool = True) -> list[tuple[str, int]]:
+    """Use the methods up in order. limit_methods=False skips the policy's count limit
+    (Experiment 1 only); running short is always checked."""
     kinds = [method["source"] for method in methods]
-    if kinds.count("certificate") > 1 or kinds.count("credit_card") > 1 or kinds.count("gift_card") > 3:
+    if limit_methods and kinds.count("certificate") > 1 or kinds.count("credit_card") > 1 or kinds.count("gift_card") > 3:
         raise ValueError("At most 1 certificate, 1 credit card and 3 gift cards per booking.")
     payments = []
     for method in methods:

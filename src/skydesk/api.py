@@ -21,8 +21,12 @@ from sqlalchemy.exc import IntegrityError
 
 from skydesk.auth import (create_customer, create_token, current_user_id, find_customer,
                           password_is_right)
+from skydesk.bookings import policy_checks_on
 from skydesk.conversation import answer_message
 from skydesk.db import get_engine
+
+if not policy_checks_on():
+    raise RuntimeError("SKYDESK_POLICY_CHECKS=off is for Experiment 1 only. Never run the app with it.")
 
 app = FastAPI(title="SkyDesk")
 engine = get_engine()   # the app database, "airline"

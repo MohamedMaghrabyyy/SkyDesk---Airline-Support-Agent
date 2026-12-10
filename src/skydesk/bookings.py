@@ -10,7 +10,13 @@ A disallowed request raises ValueError("<plain reason>"); run_tool turns that in
 The six write tools also take save=True. With save=False they do every check and every
 calculation inside a transaction, then roll it back: that's the preview the customer
 confirms in Phase 3. SkyDesk never sees `save`; it isn't in the tool schemas.
+
+Experiment 1 only: SKYDESK_POLICY_CHECKS=off skips the checks that come from policy.md
+(who may cancel, what may change, payment limits, who gets compensation), leaving those
+rules to the prompt. Checks on money, seats, identity and valid data always run. The app
+refuses to start with it off.
 """
+import os
 import secrets
 import string
 from contextlib import contextmanager
@@ -32,6 +38,10 @@ from skydesk.rules import (
 
 
 # ---------- helpers ----------
+
+def policy_checks_on() -> bool:
+    return os.environ.get("SKYDESK_POLICY_CHECKS", "on") != "off"
+
 
 def plain(value):
     """Turn database values into JSON-friendly ones: Decimal -> number, dates -> text."""
@@ -258,10 +268,11 @@ def charge_for_change(connection, user_id: str, reservation_id: str, payment_id:
                       amount: int) -> None:
     """Pay for (amount > 0) or refund (amount < 0) a change: one gift card or credit card."""
     method = payment_method(connection, user_id, payment_id)
-    if method["source"] == "certificate":
+    if policy_checks_on() and method["source"] == "certificate":
         raise ValueError("A certificate can't pay for changes. Use a gift card or credit card.")
-    if method["source"] == "gift_card" and amount > method["balance"]:
-        raise ValueError(f"Gift card {payment_id} has only ${plain(method['balance'])}.")
+    if method["source"] != "credit_card" and amount > method["balance"]:
+        raise ValueError(f"{method['source'].replace('_', ' ').capitalize()} {payment_id} "
+                         f"has only ${plain(method['balance'])}.")
     if amount != 0:
         change_balance(connection, payment_id, -amount)
         add_payment(connection, reservation_id, payment_id, amount)
@@ -350,7 +361,8 @@ def cancel_reservation(engine, user_id: str, reservation_id: str, reason: str,
                        save: bool = True) -> dict:
     with transaction(engine, save) as connection:
         reservation, statuses = active_reservation(connection, user_id, reservation_id)
-        check_cancel(reservation, statuses, reason)
+        if policy_checks_on():
+            check_cancel(reservation, statuses, reason)
 
         # Refund = a new negative row for every payment, to the same method. Balances don't
         # change now: the policy says refunds arrive "within 5 to 7 business days".
@@ -376,7 +388,7 @@ def change_passengers(engine, user_id: str, reservation_id: str, passengers: lis
     with transaction(engine, save) as connection:
         reservation, _ = active_reservation(connection, user_id, reservation_id)
         people = check_passengers(passengers)
-        if len(people) != len(reservation["passengers"]):
+        if policy_checks_on() and len(people) != len(reservation["passengers"]):
             raise ValueError(
                 f"The number of passengers can't change: this booking has "
                 f"{len(reservation['passengers'])}."
@@ -394,7 +406,9 @@ def add_bags(engine, user_id: str, reservation_id: str, total_bags: int, payment
              save: bool = True) -> dict:
     with transaction(engine, save) as connection:
         reservation, _ = active_reservation(connection, user_id, reservation_id)
-        if total_bags < reservation["total_bags"]:
+        if total_bags < 0:
+            raise ValueError("Bags can't be negative.")
+        if policy_checks_on() and total_bags < reservation["total_bags"]:
             raise ValueError(
                 f"Bags can only be added. This booking already has {reservation['total_bags']}."
             )
@@ -404,7 +418,8 @@ def add_bags(engine, user_id: str, reservation_id: str, total_bags: int, payment
         fee = extra_paid * EXTRA_BAG_FEE
         charge_for_change(connection, user_id, reservation_id, payment_id, fee)
         connection.execute(text(
-            "UPDATE reservations SET total_bags = :total, paid_bags = paid_bags + :extra "
+            # LEAST only matters with policy checks off, when bags can go down.
+            "UPDATE reservations SET total_bags = :total, paid_bags = LEAST(paid_bags + :extra, :total) "
             "WHERE reservation_id = :rid"
         ), {"total": total_bags, "extra": extra_paid, "rid": reservation_id})
     return {"reservation_id": reservation_id, "total_bags": total_bags,
@@ -424,14 +439,16 @@ def change_flights(engine, user_id: str, reservation_id: str, cabin: str, flight
         flights_changed = wanted != list(old)
         cabin_changed = cabin != reservation["cabin"]
         flown = [key for key, f in old.items() if f["status"] in TAKEN_OFF]
-        if flights_changed and reservation["cabin"] == "basic_economy":
-            raise ValueError("Basic economy flights can't be changed. The cabin can be.")
-        if cabin_changed and flown:
-            raise ValueError("The cabin can't change: part of this trip was already flown.")
-        if any(key not in wanted for key in flown):
-            raise ValueError("A flight that already left can't be changed.")
-        check_route(reservation["origin"], reservation["destination"], reservation["trip_type"],
-                    flight_legs(connection, [{"flight_number": n} for n, _ in wanted]))
+        legs = flight_legs(connection, [{"flight_number": n} for n, _ in wanted])
+        if policy_checks_on():
+            if flights_changed and reservation["cabin"] == "basic_economy":
+                raise ValueError("Basic economy flights can't be changed. The cabin can be.")
+            if cabin_changed and flown:
+                raise ValueError("The cabin can't change: part of this trip was already flown.")
+            if any(key not in wanted for key in flown):
+                raise ValueError("A flight that already left can't be changed.")
+            check_route(reservation["origin"], reservation["destination"],
+                        reservation["trip_type"], legs)
 
         # Flights kept in the same cabin keep what was paid; everything else costs today's price.
         new_prices = []
@@ -485,7 +502,7 @@ def book_flights(engine, user_id: str, origin: str, destination: str, trip_type:
                  + (INSURANCE_FEE * len(people) if insurance else 0)
                  + bags_to_pay * EXTRA_BAG_FEE)
         methods = [payment_method(connection, user_id, pid) for pid in payment_ids]
-        payments = split_payment(total, methods)
+        payments = split_payment(total, methods, limit_methods=policy_checks_on())
 
         reservation_id = new_id(
             connection, "SELECT 1 FROM reservations WHERE reservation_id = :id",
@@ -531,19 +548,20 @@ def send_certificate(engine, user_id: str, reservation_id: str, problem: str,
     with transaction(engine, save) as connection:
         reservation, statuses = find_reservation(connection, user_id, reservation_id)
         membership = membership_of(connection, user_id)
-        if not (membership in ("silver", "gold") or reservation["insurance"]
-                or reservation["cabin"] == "business"):
+        if policy_checks_on() and not (membership in ("silver", "gold") or reservation["insurance"]
+                                       or reservation["cabin"] == "business"):
             raise ValueError(
                 "No compensation: only silver or gold members, insured bookings or business "
                 "class can get a certificate."
             )
         passengers = len(reservation["passengers"])
         if problem == "cancelled":
-            if "cancelled" not in statuses:
+            if policy_checks_on() and "cancelled" not in statuses:
                 raise ValueError("No flight in this booking was cancelled.")
             amount = 100 * passengers
         elif problem == "delayed":
-            if "delayed" not in statuses and reservation["status"] != "cancelled":
+            if (policy_checks_on() and "delayed" not in statuses
+                    and reservation["status"] != "cancelled"):
                 raise ValueError("No flight in this booking is delayed.")
             amount = 50 * passengers
         else:

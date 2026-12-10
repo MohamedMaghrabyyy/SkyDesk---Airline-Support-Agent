@@ -1515,6 +1515,8 @@ To get `expected`: make a fresh database, run `official_changes`, take a snapsho
 
 **Step 3. Get your first score.** Run 3 tests and check the cost. Then run the 30 with **rules in the prompt only**: add a setting that skips the policy checks in your tools. Keep the checks for money and seats.
 
+**As built:** the setting is `SKYDESK_POLICY_CHECKS=off` (`bookings.policy_checks_on()`). Off skips: who may cancel, basic economy and flown-flight changes, same route on change, bags only added, passenger count, payment-count limits, certificates paying for changes, and compensation eligibility. Always on: balances, seats, prices, identity ("not found"), already cancelled, valid data, and the confirmation guard. With bag removal allowed, `paid_bags` is capped at the new total. The app refuses to start with it off. `python evals/run.py --runs 3 --rules prompt` runs it; the cost is read from LangFuse. First 3 tasks: about $0.001 per conversation.
+
 **Check:** write down the two numbers from 7.2. This is your baseline, and it's supposed to look bad.
 
 **Step 4. Turn the rules on** and run the 30 again. That's Experiment 1. Write half a page in `experiments/rules.md`, with one conversation where SkyDesk broke a rule and the code caught it.
