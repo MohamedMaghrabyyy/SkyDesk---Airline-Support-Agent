@@ -11,6 +11,8 @@ import json
 import logging
 import os
 
+from langfuse import get_client
+
 from skydesk.tools import TOOLS
 
 log = logging.getLogger(__name__)
@@ -93,7 +95,17 @@ ANSWER_FORMAT = {
 
 
 def run_tool(handlers: dict, name: str, raw_arguments: str) -> dict:
-    """Run one tool. Mistakes SkyDesk can fix go back to it as {"error": ...}."""
+    """Run one tool, recorded in LangFuse as a "tool" step with its input and output."""
+    with get_client().start_as_current_observation(
+        as_type="tool", name=name, input=raw_arguments
+    ) as span:
+        result = call_tool(handlers, name, raw_arguments)
+        span.update(output=result)
+        return result
+
+
+def call_tool(handlers: dict, name: str, raw_arguments: str) -> dict:
+    """Mistakes SkyDesk can fix go back to it as {"error": ...}."""
     if name not in handlers:
         return {"error": f"There is no tool called {name}."}
     try:

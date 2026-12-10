@@ -1438,6 +1438,8 @@ def run_tool(handlers: dict, name: str, raw_arguments: str) -> dict:
 
 This `run_tool` replaces the one in 6.4. In scripts, call `get_client().flush()` at the end, or the last traces can get lost.
 
+**As built:** the session is `f"{user_id}:{conversation_id}"`, not the bare `conversation_id`: the chat ID comes from the browser, so two customers using the same one would otherwise show up as one session. `reply` lives in `api.py`; `run_tool` keeps the extra error handling from 6.4 in a helper, `call_tool`. Tests set `LANGFUSE_TRACING_ENABLED=false` so they don't send traces. Model calls show up as `OpenAI-generation`.
+
 **Check:** send one message, then open LangFuse. You should see something like this:
 
 ```text

@@ -4,7 +4,13 @@ pytest runs this automatically. Tests that ask for `engine` get a connection to 
 airline_test, so a test that cancels a booking can't affect the next one, and nothing can
 ever change airline (the app) or airline_clean (the master).
 """
+import os
+
 import pytest
+
+# No LangFuse traces from tests: they would fill the dashboard with fake-model runs.
+# Set before anything creates the LangFuse client; load_dotenv() never overrides it.
+os.environ["LANGFUSE_TRACING_ENABLED"] = "false"
 
 from skydesk.db import fresh_database, get_admin_engine, get_engine
 

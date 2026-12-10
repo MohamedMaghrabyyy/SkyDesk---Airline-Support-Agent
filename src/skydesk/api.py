@@ -4,6 +4,9 @@ Then try it at http://localhost:8000/docs
 POST /signup  -> {token, name}
 POST /login   -> {token, name}
 POST /chat    (needs "Authorization: Bearer <token>") -> {answer}
+
+Every chat message is traced in LangFuse: one "skydesk-chat" trace per message, with each
+model call and each tool run inside it.
 """
 import skydesk.config  # noqa: F401  (loads .env and turns on logging first)
 
@@ -12,7 +15,8 @@ from dataclasses import dataclass
 from datetime import date
 
 from fastapi import Depends, FastAPI, HTTPException
-from openai import OpenAI
+from langfuse import observe, propagate_attributes
+from langfuse.openai import OpenAI  # same client, but every model call is recorded
 from sqlalchemy.exc import IntegrityError
 
 from skydesk.auth import (create_customer, create_token, current_user_id, find_customer,
@@ -73,8 +77,15 @@ def signup(request: SignupRequest) -> dict:
     return {"token": create_token(user_id), "name": first_name}
 
 
+@observe(as_type="agent", name="skydesk-chat")
+def reply(user_id: str, conversation_id: str, message: str) -> dict:
+    # The session is customer + chat ID, like the chat store: two customers using the same
+    # conversation_id must not show up as one session.
+    with propagate_attributes(session_id=f"{user_id}:{conversation_id}", user_id=user_id):
+        return answer_message(conversations, engine, client, user_id, conversation_id, message)
+
+
 @app.post("/chat")
 def chat(request: ChatRequest, user_id: str = Depends(current_user_id)) -> dict:
     # user_id comes only from the token, never from the request body.
-    return answer_message(conversations, engine, client, user_id,
-                          request.conversation_id, request.message)
+    return reply(user_id, request.conversation_id, request.message)
