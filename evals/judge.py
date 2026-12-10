@@ -163,7 +163,8 @@ def judge_results(results: list[dict], tasks: dict, send_to_langfuse: bool = Tru
             result["deepeval"] = await judge_one(tasks[result["task_id"]], result, model)
 
     async def every():
-        await asyncio.gather(*(one(r) for r in results if r.get("messages")))
+        # Crashed conversations are skipped: there's no finished chat to judge.
+        await asyncio.gather(*(one(r) for r in results if r.get("messages") and not r.get("error")))
 
     asyncio.run(every())
     if send_to_langfuse:

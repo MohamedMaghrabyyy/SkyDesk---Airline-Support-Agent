@@ -17,6 +17,7 @@ Where the results go:
 - DeepEval (judge.py) scores every conversation after each repetition; its scores go to
   LangFuse as deepeval_<metric>, and their averages into results.md. --no-judge skips it.
 - experiments/results.md: one row per repetition (committed to git).
+- experiments/setups.md: one row per setup: averages over the runs, pass^k, total cost.
 - data/runs/<run_id>.json: everything, including transcripts (gitignored).
 """
 import skydesk.config  # noqa: F401  (loads .env first)
@@ -32,10 +33,12 @@ from pathlib import Path
 
 from langfuse import get_client, observe, propagate_attributes
 from langfuse.openai import OpenAI
+from openai import APIError
 from sqlalchemy import text
 
 from customer import customer_caller, run_conversation, script_of
 from judge import METRICS, averages, judge_results
+from report import add_setup_row
 from official import BENCHMARK, customer_of, load_tasks, official_changes
 from score import expected_snapshot, passed, payment_ids, said_everything, snapshot
 from skydesk.agent import INSTRUCTIONS, run_agent
@@ -83,24 +86,47 @@ def play(task: dict, engine, user_id: str, client, session_id: str) -> tuple[lis
 
 
 def run_one(task: dict, admin, engine, user_id: str, client, rules: str, session_id: str) -> dict:
+    """Play one task and score it.
+
+    If OpenAI fails a call (an API error, such as its safety filter flagging an ordinary
+    message), the task is played once more from a fresh database. If it still fails, or if
+    our own code raises, the result is "crashed": left out of the pass rates and counted on
+    its own. Our own bugs are never retried, so they stay visible.
+    """
     with policy_checks(on=True):  # the answer key always follows the rules
         expected = expected_snapshot(admin, engine, task, user_id)
-    fresh_database(admin, engine)
-    known_ids = payment_ids(engine, user_id)
     result = {"task_id": task["id"], "session_id": session_id,
-              "should_act": bool(official_changes(task)), "error": None, "transcript": [],
-              "messages": []}
-    try:
-        with policy_checks(on=rules == "code"):
-            result["transcript"], result["messages"] = play(task, engine, user_id, client,
-                                                            session_id)
-    except Exception:  # a crash fails this task, but the rest of the run goes on
-        result["error"] = traceback.format_exc(limit=3)
+              "should_act": bool(official_changes(task)), "error": None, "retried": False,
+              "transcript": [], "messages": []}
+    for attempt in (1, 2):
+        fresh_database(admin, engine)
+        known_ids = payment_ids(engine, user_id)
+        result["error"], result["transcript"], result["messages"] = None, [], []
+        try:
+            with policy_checks(on=rules == "code"):
+                result["transcript"], result["messages"] = play(task, engine, user_id, client,
+                                                                result["session_id"])
+            break
+        except APIError as error:  # OpenAI's side: try the whole task once more
+            result["error"] = traceback.format_exc(limit=3)
+            if attempt == 1:
+                print(f"    task {task['id']}: OpenAI error ({error}); playing it again", flush=True)
+                result["retried"] = True
+                result["session_id"] = session_id + ":retry"
+        except Exception:  # our own bug: no retry, record it and go on with the run
+            result["error"] = traceback.format_exc(limit=3)
+            break
+    result["crashed"] = result["error"] is not None
     actual = snapshot(engine, user_id, known_ids)
     result["db_ok"] = actual == expected
     result["said_ok"] = said_everything(task, result["transcript"])
-    result["passed"] = result["error"] is None and passed(task, result["transcript"], actual, expected)
+    result["passed"] = not result["crashed"] and passed(task, result["transcript"], actual, expected)
     return result
+
+
+def completed(results: list[dict]) -> list[dict]:
+    """Conversations that didn't crash: the pass rates are worked out over these."""
+    return [r for r in results if not r.get("error")]
 
 
 def costs(session_ids: list[str], wait: int = 120) -> dict[str, float]:
@@ -129,10 +155,12 @@ def summary(results: list[dict], runs: int) -> str:
     def rate(items: list[dict]) -> str:
         return f"{sum(r['passed'] for r in items)}/{len(items)}"
 
-    act = [r for r in results if r["should_act"]]
-    refuse = [r for r in results if not r["should_act"]]
+    done = completed(results)
+    act = [r for r in done if r["should_act"]]
+    refuse = [r for r in done if not r["should_act"]]
     lines = [f"should act:    {rate(act)}", f"should refuse: {rate(refuse)}",
-             f"all:           {rate(results)}"]
+             f"all:           {rate(done)}",
+             f"crashed:       {len(results) - len(done)} (not in the rates above)"]
     if runs > 1:
         by_task = {}
         for r in results:
@@ -177,7 +205,8 @@ def score_facts(*, output, **kwargs):
 
 
 def score_run(*, item_results, **kwargs):
-    outputs = [r.output for r in item_results if r.output]
+    everything = [r.output for r in item_results if r.output]
+    outputs = completed(everything)
     act = [o for o in outputs if o["should_act"]]
     refuse = [o for o in outputs if not o["should_act"]]
     # Rates (0 to 1), not bare counts: a count of 0 with no total looks like "nothing passed".
@@ -187,13 +216,16 @@ def score_run(*, item_results, **kwargs):
             passed = sum(o["passed"] for o in group)
             scores.append({"name": f"{label}_pass_rate", "value": passed / len(group),
                            "comment": f"{passed} of {len(group)} passed"})
+    scores.append({"name": "crashed", "value": float(len(everything) - len(outputs)),
+                   "comment": "conversations broken by an API error; left out of the rates"})
     return scores
 
 
 def add_results_row(run_name: str, setup: str, results: list[dict], cost: float, url,
                     judged: dict | None) -> None:
-    act = [r for r in results if r["should_act"]]
-    refuse = [r for r in results if not r["should_act"]]
+    done = completed(results)
+    act = [r for r in done if r["should_act"]]
+    refuse = [r for r in done if not r["should_act"]]
     if not RESULTS_TABLE.exists():
         RESULTS_TABLE.parent.mkdir(parents=True, exist_ok=True)
         RESULTS_TABLE.write_text(
@@ -204,10 +236,12 @@ def add_results_row(run_name: str, setup: str, results: list[dict], cost: float,
             "The DeepEval columns are the judge model's average opinion (0 to 1), for finding "
             "problems, not the score: tool = tool correctness, args = argument correctness, "
             "answer = answer correctness, done = task completion, faithful = faithfulness, "
-            "steps = step efficiency. Cost = SkyDesk + fake customer; judge cost is separate.\n\n"
-            "| Run | Setup | Agent / customer model | Should act | Should refuse | All | Cost "
-            "| tool | args | answer | done | faithful | steps | Judge cost | LangFuse |\n"
-            "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n", encoding="utf-8")
+            "steps = step efficiency. Cost = SkyDesk + fake customer; judge cost is separate. "
+            "Crashed = conversations broken by an API error even after one retry; they are left "
+            "out of the pass rates.\n\n"
+            "| Run | Setup | Agent / customer model | Should act | Should refuse | All | Crashed "
+            "| Cost | tool | args | answer | done | faithful | steps | Judge cost | LangFuse |\n"
+            "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n", encoding="utf-8")
     def rate(items):
         return f"{sum(r['passed'] for r in items)}/{len(items)}"
     link = f"[experiment]({url})" if url else "-"
@@ -218,7 +252,8 @@ def add_results_row(run_name: str, setup: str, results: list[dict], cost: float,
     else:
         deepeval = " | ".join("-" for _ in METRICS) + " | -"
     row = (f"| {run_name} | {setup} | {os.environ['AGENT_MODEL']} / {os.environ['JUDGE_MODEL']} "
-           f"| {rate(act)} | {rate(refuse)} | {rate(results)} | ${cost:.4f} | {deepeval} "
+           f"| {rate(act)} | {rate(refuse)} | {rate(done)} | {len(results) - len(done)} "
+           f"| ${cost:.4f} | {deepeval} "
            f"| {link} |\n")
     with RESULTS_TABLE.open("a", encoding="utf-8") as table:
         table.write(row)
@@ -302,7 +337,8 @@ def main() -> None:
                                    for m, v in means.items())
                   + f" | judge cost ${judged['cost']:.4f}", flush=True)
         add_results_row(run_name, setup, results, cost, experiment.experiment_url, judged)
-        print(f"run {run}: {sum(r['passed'] for r in results)}/{len(results)} passed, "
+        print(f"run {run}: {sum(r['passed'] for r in results)}/{len(completed(results))} passed "
+              f"({len(results) - len(completed(results))} crashed), "
               f"cost ${cost:.4f}, {experiment.experiment_url}", flush=True)
         all_results += results
 
@@ -317,7 +353,9 @@ def main() -> None:
                                "runs": args.runs, "agent_model": os.environ["AGENT_MODEL"],
                                "judge_model": os.environ["JUDGE_MODEL"],
                                "results": all_results}, indent=1, default=str), encoding="utf-8")
-    print(f"saved: {out}  |  table: {RESULTS_TABLE}")
+    if args.runs > 1 or len(task_ids) == len(allowed):  # a real setup, not a quick check
+        add_setup_row(json.loads(out.read_text(encoding="utf-8")))
+    print(f"saved: {out}  |  tables: {RESULTS_TABLE}, {RESULTS_TABLE.parent / 'setups.md'}")
     get_client().flush()
     engine.dispose()
     admin.dispose()
