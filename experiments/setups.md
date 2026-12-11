@@ -18,3 +18,4 @@ One row per setup (added automatically by `evals/run.py`). Should act / should r
 | 20261211-2344 | rules in code, reasoning low, website fixes: one question at a time, speak as the airline, airports+cities table, find_airports, find_flight_dates, price preview without payment | 1 | 8.0/12 | 17.0/17 | 25.0/29 | 0 | 25/29 | $0.0674 | - | - | - | - | - | - | - |
 | 20261212-0013 | rules in code, reasoning low, totals by kind, no repeated questions (tasks 7 and 21 left out) | 1 | 8.0/10 | 17.0/17 | 25.0/27 | 0 | 25/27 | $0.0680 | - | - | - | - | - | - | - |
 | 20261212-0047 | rules in code, reasoning low, multi-airport search, own-trip clashes, flight times, ask which clashing booking | 1 | 8.0/10 | 17.0/17 | 25.0/27 | 0 | 25/27 | $0.0528 | - | - | - | - | - | - | - |
+| 20261212-0102 | rules in code, reasoning low, final after website fixes (search, clashes, cities, dates, totals) | 1 | 8.0/13 | 7.0/7 | 15.0/20 | 0 | 15/20 | $0.0439 | - | - | - | - | - | - | - |

@@ -813,3 +813,14 @@ Check run `data/runs/20261212-0047-code.json` (reasoning low, no DeepEval, 1 run
   later (May 23), despite the "move back = later" instruction and the preview's date_changes.
   Passed in the two runs before.
 
+## 2026-12-12: Held-out 20 on the current code: 15/20
+
+By the user's choice, the held-out 20 were run on the current code (setup 13's code; reasoning
+low, no DeepEval, 1 run, `data/runs/20261212-0102-code.json`): should act 8/13, should refuse
+7/7, all 15/20, $0.0022 per conversation. The last held-out score was 16/20 (setup 8), so it's a
+tie: the website fixes didn't change the unseen score. Failures read only to describe them (no
+fixes will be made from them): 18 (all five downgrades right, but the total savings left out one
+booking's refund), 25 (said a May 17 trip had passed, then transferred), 29 (refused the
+destination change but didn't offer cancel and rebook), 32 (the upgrade needed for the flight
+change cost more than the customer's limit), 44 (upgraded 1 of 3 qualifying bookings).
+

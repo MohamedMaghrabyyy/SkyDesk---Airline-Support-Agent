@@ -28,6 +28,7 @@ passed in 4 runs (setups 3, 4, 7 and a plumbing run), so those scores drop by on
 | 11 | Website fixes | Setup 10 + fixes from trying the website: one question at a time, speak as the airline, airports table with cities (`find_airports`, city next to every code), `find_flight_dates`, price preview without payment | build 27 | 1 |
 | 12 | Totals and questions | Setup 11 + totals by kind (each kind and overall), no repeated questions (suggest the obvious answer or compare the choices) | build 27 | 1 |
 | 13 | **Current** | Setup 12 + one search over several airports (code ranks them together), only the customer's own trips clash, flight times in bookings, clashing bookings listed and the customer asked which to cancel | build 27 | 1 |
+| 14 | **Final now** | The same code as setup 13 | held-out 20 | 1 |
 
 ## Pass check (the score)
 
@@ -46,6 +47,7 @@ passed in 4 runs (setups 3, 4, 7 and a plumbing run), so those scores drop by on
 | 11 | Website fixes | 8/10 | 17/17 | 25/27 | 93% | 0 vs 10 | 0 |
 | 12 | Totals and questions | 8/10 | 17/17 | 25/27 | 93% | 0 vs 11 | 0 |
 | 13 | **Current** | 8/10 | 17/17 | **25/27** | **93%** | 0 vs 12 | 0 |
+| 14 | **Final now** | 8/13 | 7/7 | **15/20** | **75%** | -1 vs 8 | 0 |
 
 ## DeepEval (0 to 1, higher is better)
 
@@ -66,7 +68,7 @@ calls, not the lookups, so it scores 0 even on conversations that passed (e.g. b
 | 7 | Fixes after Phase 4 | 0.93 | 0.17 | 0.90 | 0.71 | 0.96 | 0.73 |
 | 8 | Final after fixes | 0.80 | 0.07 | 0.78 | 0.68 | 0.97 | 0.76 |
 
-Setups 9 to 13 were run without DeepEval (the user's choice).
+Setups 9 to 14 were run without DeepEval (the user's choice).
 
 ## What changed things most
 
@@ -77,7 +79,7 @@ Setups 9 to 13 were run without DeepEval (the user's choice).
 - **Fixes after Phase 4 (+3 on build, 1 run):** storing the card brand, checking airport codes and showing which way dates move fixed 4 of the 5 tasks they aimed at (14, 20, 23, 34). On the held-out 20 (setup 8) it's +1 over setup 6, a tie: those fixes mostly hit build tasks.
 - **Skills (setup 9):** no gain (24/27, a tie), so they were rolled back. Setup 10 without them scored 25/27, the same as setup 7: the build score has stopped moving, and the last failures (42 sometimes; 33 in every run until setup 11) are mostly the fake customer answering differently or SkyDesk being too careful, not missing rules.
 - **Website fixes (setup 11):** 25/27, the same as setup 10, so asking one question at a time, asking which airport and the new date search cost nothing; task 33 passed for the first time.
-- **Score on unseen tasks:** 12/20 (60%) without reasoning, 15/20 (75%) with reasoning low, 16/20 (80%) with reasoning and the fixes after Phase 4 (the held-out 20's third run, after more fixing; the fixes came from build tasks only).
+- **Score on unseen tasks:** 12/20 (60%) without reasoning, 15/20 (75%) with reasoning low, 16/20 (80%) with reasoning and the fixes after Phase 4 (the held-out 20's third run, after more fixing; the fixes came from build tasks only), and 15/20 (75%) on the current code (setup 14, a tie with setup 8: the website fixes neither helped nor hurt unseen tasks).
 
 ## Notes
 
@@ -92,6 +94,6 @@ Setups 9 to 13 were run without DeepEval (the user's choice).
 - Task 21's script says "the gift card with the smallest balance" ($6, too little for the change), but the answer key pays with the next one ($113). Left out by the user's choice (2026-12-12); it had passed in 4 runs, so those scores dropped by one.
 - `setups.md` / `results.md` are the raw logs written at run time: they keep tasks 39, 7 and 21 in, as recorded.
 - The card brand gap (Visa / Mastercard not stored) was fixed in setup 7.
-- Setup 13 is the code as it is now. It has not been run on the held-out 20; the last held-out score is setup 8 (16/20).
+- Setup 13 is the code as it is now; setup 14 is the same code on the held-out 20 (15/20, 1 run).
 - SkyDesk cost was about $0.002 per conversation; LangFuse's cost for the reasoning run looks too low (reasoning tokens maybe unpriced).
 - Details: `journal.md` (story), `setups.md` / `results.md` (all numbers), `rules.md` (Experiment 1).
