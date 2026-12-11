@@ -441,3 +441,9 @@ first final run ($0.0022). That looks too low for reasoning; LangFuse may not pr
 reasoning tokens of Responses calls. Treat the cost of this run as uncertain.
 
 That's the last run of Phase 4 (the user's choice). Left: the wrap-up summary.
+
+## 2026-12-11: Phase 4 done
+
+Wrote `experiments/summary.md` (kept short, by the user's choice: setups, pass-check and DeepEval
+tables, what changed things most, one-line notes). Phase 4 marked done in `CLAUDE.md` and
+`docs/design.md`. Next: Phase 5 (website and launch).

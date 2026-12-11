@@ -1670,6 +1670,8 @@ Change one thing, then run all 30 again, because fixing one can break another. D
 
 **As decided (2026-12-11):** after Experiment 1 (30 x 3 per setup), the fixes were made in one batch with no eval run per fix, and each remaining setup is run once: the 30 after the fixes, then the final 20, reported as single runs. Experiment 2 is on hold (maybe one run without `analysis`). The story and every decision are in `experiments/journal.md`.
 
+**Phase 4 done (2026-12-11).** Results: `experiments/summary.md`. Final score on the held-out 20 (1 run each): 12/20 (should act 5/13, should refuse 7/7), and 15/20 with real reasoning (low, via the Responses API; should act 8/13, should refuse 7/7). Differences from the steps above, all the user's choices: Experiment 2 (`analysis`) was skipped, the last 20 ran once instead of 3 times, plus one extra run of them with reasoning on. Known gap for later: the card `brand` from `db.json` isn't in `payment_methods`.
+
 ---
 
 ### Phase 5: Website and launch
