@@ -21,6 +21,7 @@ act, 17 should refuse.
 | 5 | Final | Setup 3 + the second fix batch, no reasoning | held-out 20 | 1 |
 | 6 | Final + reasoning | Setup 5 + real reasoning (effort low): the same code as setup 4 | held-out 20 | 1 |
 | 7 | Fixes after Phase 4 | Setup 4 + card brand stored, airport codes checked, date direction in the change preview | build 29 | 1 |
+| 8 | Final after fixes | The same code as setup 7 | held-out 20 | 1 |
 
 ## Pass check (the score)
 
@@ -33,6 +34,7 @@ act, 17 should refuse.
 | 5 | **Final** | 5/13 | 7/7 | **12/20** | **60%** | | 0 |
 | 6 | **Final + reasoning** | 8/13 | 7/7 | **15/20** | **75%** | +3 | 0 |
 | 7 | Fixes after Phase 4 | 9/12 | 17/17 | 26/29 | 90% | +3 vs 4 | 0 |
+| 8 | **Final after fixes** | 9/13 | 7/7 | **16/20** | **80%** | +1 vs 6 | 0 |
 
 ## DeepEval (0 to 1, higher is better)
 
@@ -51,6 +53,7 @@ calls, not the lookups, so it scores 0 even on conversations that passed (e.g. b
 | 5 | Final | 0.70 | 0.00 | 0.57 | 0.68 | 0.92 | 0.62 |
 | 6 | Final + reasoning | 0.75 | 0.08 | 0.73 | 0.64 | 0.95 | 0.73 |
 | 7 | Fixes after Phase 4 | 0.93 | 0.17 | 0.89 | 0.71 | 0.97 | 0.74 |
+| 8 | Final after fixes | 0.80 | 0.07 | 0.78 | 0.68 | 0.97 | 0.76 |
 
 ## What changed things most
 
@@ -58,8 +61,8 @@ calls, not the lookups, so it scores 0 even on conversations that passed (e.g. b
 - **Code doing the math and comparisons (+3.6):** mostly better "should act".
 - **Real reasoning:** +3 on the held-out 20, all of it on "should act" (5 to 8 of 13); on the build 30 only +1 (a tie), and that row also includes the second fix batch.
 - **Refusing stayed strong:** 16/17 on build, 7/7 on held-out. Acting correctly is the weak side.
-- **Fixes after Phase 4 (+3 on build, 1 run):** storing the card brand, checking airport codes and showing which way dates move fixed 4 of the 5 tasks they aimed at (14, 20, 23, 34). Setup 7 is not a held-out score: it ran after the final runs, on the tuning tasks.
-- **Final score on unseen tasks:** 12/20 (60%) without reasoning, 15/20 (75%) with reasoning low.
+- **Fixes after Phase 4 (+3 on build, 1 run):** storing the card brand, checking airport codes and showing which way dates move fixed 4 of the 5 tasks they aimed at (14, 20, 23, 34). On the held-out 20 (setup 8) it's +1 over setup 6, a tie: those fixes mostly hit build tasks.
+- **Score on unseen tasks:** 12/20 (60%) without reasoning, 15/20 (75%) with reasoning low, 16/20 (80%) with reasoning and the fixes after Phase 4 (the held-out 20's third run, after more fixing; the fixes came from build tasks only).
 
 ## Notes
 

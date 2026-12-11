@@ -510,3 +510,19 @@ original payment method", then "I don't know" which card). Task 7: database righ
 time, only the total of upcoming flights missing. Possible fix: when asking which payment method,
 say which one paid for the booking (from `get_reservation`'s payments), and treat "the original
 payment method" as that one.
+
+## 2026-12-11: Held-out 20 again, with the three fixes (1 run)
+
+`data/runs/20261211-1954-code.json`, rules in code, reasoning low, note "final after fixes", by
+the user's choice. The third run on the held-out 20; the fixes since the last one came from build
+tasks only, and no held-out conversation was read.
+
+| | Final | Final + reasoning | Final after fixes |
+|---|---|---|---|
+| all | 12/20 | 15/20 | 16/20 |
+| should act | 5/13 | 8/13 | 9/13 |
+| should refuse | 7/7 | 7/7 | 7/7 |
+
+DeepEval: tool 0.80, arguments 0.07, answer 0.78, task completion 0.68, faithfulness 0.97, steps
+0.76. +1 is a tie. Failed: 29, 32, 44 (failed in every final run) and 35 (passed twice before:
+noise). 37 passed for the first time. Summary updated (setup 8).
