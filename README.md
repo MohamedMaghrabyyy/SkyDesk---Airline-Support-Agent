@@ -51,7 +51,7 @@ the policy) and 20 held-out tasks (13 act, 7 refuse) kept unseen until the final
 | Final, reasoning low | held-out 20 | 8/13 | 7/7 | 15/20 (75%) |
 | **Final after fixes** | held-out 20 | 9/13 | 7/7 | **16/20 (80%)** |
 
-1 run each unless noted; one run is noisy, so gaps under 3 tasks are ties. The biggest single
+The biggest single
 gain came from moving the rules into code. Refusing is now reliable; acting correctly is the
 weaker side. Full tables are in
 [`experiments/summary.md`](experiments/summary.md), and the story of every change is in
