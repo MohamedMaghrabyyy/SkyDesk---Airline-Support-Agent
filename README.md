@@ -12,22 +12,29 @@ so a pushy customer can't talk SkyDesk into something the rules forbid.
 
 ## How it works
 
-- **Tools, not free text:** SkyDesk uses OpenAI tool calling with 12 tools: 6 that look things
-  up (profile, booking, flight search, flight status, a calculator, hand-over to a human) and
-  6 that change things (book, change flights, add bags, change passengers, cancel,
-  compensation).
+- **Tools, not free text:** SkyDesk uses OpenAI tool calling with 14 tools: 8 that look things
+  up (profile, booking, airports by city, flight search, dates with flights, flight status, a
+  calculator, hand-over to a human) and 6 that change things (book, change flights, add bags,
+  change passengers, cancel, compensation).
 - **Rules in code:** `rules.py` holds the policy as small pure functions (who may cancel, what
   may change, bag allowance, payment limits). A refused action comes back to SkyDesk as a plain
   reason it explains to the customer.
 - **Confirmation guard:** every change is previewed first (`confirm=false`) and only runs
   (`confirm=true`) if the customer said yes to that exact preview. Asking again can never
   change anything by accident.
-- **Code does comparisons:** flight search returns whole trips with totals, the fastest option
-  and the cheapest per cabin; bookings show the bag allowance, cancellation rule and the
+- **Code does comparisons:** flight search (one airport or several, e.g. all of New York)
+  returns whole trips with totals, the fastest option and the cheapest per cabin; bookings show the bag allowance, cancellation rule and the
   original payment method. SkyDesk reads these instead of working them out.
 - **Identity from the login only:** the customer comes from the JWT; SkyDesk never sees or picks
   a user ID, and another customer's booking looks like "not found".
+- **Cities in the data:** an `airports` table gives every airport code its city, so SkyDesk
+  never guesses one; a customer says "New York" and SkyDesk asks which airport, or compares
+  all three.
 - **One database transaction per change**, with append-only payments (refunds are new rows).
+- **Website:** login/sign-up (or one-click demo customers), a chat, and a bookings panel that
+  updates after every reply, so you can watch a booking change while you chat.
+- **Protection:** message length, per-chat and per-visitor limits, and a time limit on every
+  model call.
 - **Tracing:** every chat message and tool call is traced in LangFuse.
 
 ## Results
@@ -105,40 +112,98 @@ conversation:
 
 ## Tech stack
 
-Python 3.12, FastAPI, PostgreSQL 17 (Docker), SQLAlchemy with raw SQL, OpenAI (Chat Completions
-or the Responses API when reasoning is on), LangFuse, DeepEval, pytest. No agent framework.
+Python 3.12, FastAPI, PostgreSQL 17, SQLAlchemy with raw SQL, OpenAI (Chat Completions or the
+Responses API when reasoning is on), LangFuse, DeepEval, pytest; React + Vite for the website;
+Docker for the database and the API. No agent framework.
 
 ## Build and run
 
-You need Python 3.12, Docker Desktop and an OpenAI API key (LangFuse keys are optional, for
-tracing). The commands are for Git Bash on Windows; on macOS/Linux use `.venv/bin/activate`.
+You need **Python 3.12**, **Docker Desktop**, **Node.js 20+** (for the website) and an **OpenAI
+API key**. LangFuse keys are optional (tracing). Commands are for Git Bash on Windows; on
+macOS/Linux use `source .venv/bin/activate`.
+
+There are three parts, each in its own terminal once set up:
+
+| Part | Runs where | Address |
+|---|---|---|
+| Database (PostgreSQL 17) | Docker container | `127.0.0.1:5432` |
+| API (FastAPI + SkyDesk) | your Python, or its own Docker container | http://localhost:8000 (docs at `/docs`) |
+| Website (React + Vite) | Node | http://localhost:5173 |
+
+### 1. Get the code and the settings
 
 ```bash
-# 1. Python environment and packages
-python -m venv .venv
-source .venv/Scripts/activate          # PowerShell: .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-pip install -e .                       # the skydesk package lives in src/
-
-# 2. Settings: copy the template and fill in your own values (never commit .env)
-cp .env.example .env
-#    OPENAI_API_KEY, AGENT_MODEL, JUDGE_MODEL, POSTGRES_USER, POSTGRES_PASSWORD,
-#    DATABASE_URL (use 127.0.0.1, not localhost), JWT_SECRET, DEMO_PASSWORD,
-#    optional: LANGFUSE_* keys, AGENT_REASONING=low for real reasoning
-
-# 3. Database: start Postgres, create the tables, load the airline data
-docker compose up -d
-docker compose exec -T db psql -U <POSTGRES_USER> -d airline < sql/schema.sql
-python scripts/load_data.py            # safe to rerun
-docker compose exec db createdb -U <POSTGRES_USER> -T airline airline_clean   # snapshot for tests and evals
-
-# 4. Run the API (docs at http://localhost:8000/docs)
-uvicorn skydesk.api:app --reload
+git clone https://github.com/MohamedMaghrabyyy/SkyDesk---Airline-Support-Agent.git
+cd SkyDesk---Airline-Support-Agent
+cp .env.example .env        # then fill in your own values; .env is never committed
 ```
 
-Every customer from the benchmark data can log in with their email and `DEMO_PASSWORD`
-(`POST /login`), or you can sign up (`POST /signup`). Then send messages to `POST /chat` with
-the token. A web frontend is the next phase.
+What goes in `.env`:
+
+| Setting | What it is |
+|---|---|
+| `OPENAI_API_KEY` | your OpenAI key |
+| `AGENT_MODEL`, `JUDGE_MODEL` | model for SkyDesk, and for the fake customer + DeepEval judge |
+| `AGENT_REASONING` | `low` (recommended) turns on real reasoning; empty = none |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD` | made-up database login, used by Docker to create the database |
+| `DATABASE_URL` | `postgresql+psycopg://<user>:<password>@127.0.0.1:5432/airline` (use `127.0.0.1`, not `localhost`) |
+| `JWT_SECRET` | any long random text (signs login tokens) |
+| `DEMO_PASSWORD` | password every benchmark customer logs in with (stays on the server) |
+| `ALLOWED_ORIGINS` | website address(es) allowed to call the API; empty = `http://localhost:5173` |
+| `LANGFUSE_*` | optional, for tracing |
+
+### 2. Python environment
+
+```bash
+python -m venv .venv
+source .venv/Scripts/activate          # PowerShell: .venv\Scripts\Activate.ps1 (every new terminal)
+pip install -r requirements.txt
+pip install -e .                       # the skydesk package lives in src/
+```
+
+### 3. Database: start it and load the airline data (once)
+
+```bash
+docker compose up -d                   # starts only Postgres; data lives in a Docker volume
+docker compose exec -T db psql -U <POSTGRES_USER> -d airline < sql/schema.sql
+python scripts/load_data.py            # airports, flights, customers, bookings; safe to rerun (resets the data)
+docker compose exec db createdb -U <POSTGRES_USER> -T airline airline_clean   # clean copy for tests and evals
+```
+
+### 4. Run the API: pick one
+
+```bash
+# a) with your Python (reloads when you edit code)
+uvicorn skydesk.api:app --reload
+
+# b) or in Docker, next to the database (rebuild after code changes)
+docker compose --profile app up -d --build
+docker compose --profile app rm -sf api        # stop it again (the database keeps running)
+```
+
+Option (b) builds an image with only the API's code (`src/`) and packages (`requirements-app.txt`).
+Your `.env` is read when the container starts, not copied into the image. If port 8000 is taken,
+put `API_PORT=8001` in front of the command (and point the website at it, below).
+
+### 5. Run the website
+
+```bash
+cd frontend
+npm install                            # once
+npm run dev                            # http://localhost:5173
+```
+
+The website calls the API at `http://localhost:8000`; to use another address, start it with
+`VITE_API_URL=http://localhost:8001 npm run dev`.
+
+Open http://localhost:5173 and either click one of the **3 demo customers** (no password, with
+a hint of what to try), or **sign up** with a made-up email. Chat on the left; your bookings
+update on the right after every reply. `python scripts/load_data.py` resets everything,
+including sign-ups.
+
+**Limits** (it's built to be public): messages up to 1000 characters, 40 messages per chat, 10
+messages a minute and 150 a day per visitor, and a 60-second time limit on each model call.
+Also set a monthly budget on your OpenAI project.
 
 ### Tests and evaluations
 
@@ -157,11 +222,14 @@ Results are written to `experiments/results.md` and `experiments/setups.md`, ful
 
 ```
 src/skydesk/   rules.py (policy), bookings.py (tools + SQL), tools.py (schemas + confirmation guard),
-               agent.py (agent loop + instructions), conversation.py, auth.py, api.py, db.py, config.py
+               agent.py (agent loop + instructions), conversation.py, auth.py, api.py, limits.py,
+               db.py, config.py
+frontend/      the website (React + Vite): login, chat, bookings panel
 evals/         fake customer, eval runner, pass check, DeepEval judge, reports
 tests/         unit tests (pytest)
 sql/           database schema
-scripts/       data loader
+scripts/       data loader and airports.json (the city of every airport)
+Dockerfile     the API's image (docker-compose.yml runs it next to Postgres)
 benchmark/     tau2-bench airline data, policy and tasks (MIT, see benchmark/LICENSE)
 experiments/   results tables, summary and journal
 docs/          design doc and roadmap
