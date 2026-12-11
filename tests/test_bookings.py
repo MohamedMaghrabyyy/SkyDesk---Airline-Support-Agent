@@ -79,6 +79,20 @@ def test_code_works_out_totals_fastest_and_cheapest(engine):
         assert all(details["seats_left"] > 0 for details in option["cabins"].values())
 
 
+def test_departure_window_is_applied_before_picking_the_cheapest(engine):
+    # task 20: New York -> Seattle, economy, not before 11am. Without the limit the cheapest
+    # JFK trip leaves early; with it, the cheapest is the official answer HAT136/HAT039.
+    result = search_flights(engine, MIA, "JFK", "SEA", "2024-05-20", departs_after="11:00")
+    assert all(option["departs_at"] >= "11:00:00" for option in result["options"])
+    cheapest = result["options"][result["cheapest_option_per_cabin"]["economy"] - 1]
+    assert [f["flight_number"] for f in cheapest["flights"]] == ["HAT136", "HAT039"]
+
+
+def test_bad_time_is_explained(engine):
+    with pytest.raises(ValueError, match="HH:MM"):
+        search_flights(engine, MIA, "JFK", "SEA", "2024-05-20", departs_after="11am")
+
+
 def test_bad_date_is_explained(engine):
     with pytest.raises(ValueError, match="YYYY-MM-DD"):
         search_flights(engine, MIA, "JFK", "SEA", "May 20")

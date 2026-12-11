@@ -160,8 +160,21 @@ BOOKABLE = text("""
 """)
 
 
-def search_flights(engine, user_id: str, origin: str, destination: str, date: str) -> dict:
+def parse_clock(value: str | None) -> time | None:
+    if value is None:
+        return None
+    try:
+        return time.fromisoformat(value)
+    except ValueError:
+        raise ValueError(f"'{value}' is not a time. Use HH:MM, 24-hour, such as '11:00'.") from None
+
+
+def search_flights(engine, user_id: str, origin: str, destination: str, date: str,
+                   departs_after: str | None = None, departs_before: str | None = None) -> dict:
+    """departs_after / departs_before (HH:MM, optional) keep only trips whose first flight
+    leaves in that window, so "cheapest after 11am" is worked out by code too."""
     day = parse_date(date)
+    earliest, latest = parse_clock(departs_after), parse_clock(departs_before)
     origin, destination = origin.upper(), destination.upper()
     with engine.connect() as connection:
         rows = connection.execute(BOOKABLE, {
@@ -196,6 +209,9 @@ def search_flights(engine, user_id: str, origin: str, destination: str, date: st
             if (second["origin"] == first["destination"] and second["destination"] == destination
                     and second["date"] == second_day and second["departs_at"] > first["arrives_at"]):
                 trips.append([first, second])
+    trips = [trip for trip in trips
+             if (earliest is None or trip[0]["departs_at"] >= earliest)
+             and (latest is None or trip[0]["departs_at"] <= latest)]
     return plain(compare_trips([trip_summary(trip) for trip in trips]))
 
 

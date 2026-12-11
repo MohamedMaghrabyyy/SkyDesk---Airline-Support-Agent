@@ -280,3 +280,14 @@ tools on a fresh `airline_test`: does the code now hand SkyDesk the right answer
 Open gap: "cheapest" with a time limit (task 20). A possible fix is an optional
 departure-time window on `search_flights`, so code does that filter too. Instruction-only fixes
 (payment, every request, which booking) are untested until a run.
+
+## 2026-12-11: Fix: departure-time window in flight search (task 20 gap)
+
+`search_flights` takes `departs_after` / `departs_before` (HH:MM, or null). Trips whose first
+flight leaves outside the window are dropped before code picks the fastest and cheapest, so
+"cheapest after 11am" is worked out by code: JFK-SEA economy on May 20 from 11:00 now gives
+HAT136/HAT039, the official answer for task 20. In the schema both are required but nullable
+(`["string", "null"]`), the strict-mode way to make an argument optional. 99 tests pass.
+
+Experiment 2 (with vs without `analysis`): on hold. The user may do one run without
+`analysis` and leave it at that; to be asked again later.

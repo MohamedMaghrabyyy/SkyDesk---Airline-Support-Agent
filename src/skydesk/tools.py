@@ -202,11 +202,22 @@ TOOLS = [
         "Find bookable trips (direct and one-stop) on a date. Each option has its flights, the "
         "total travel time including the stopover, and per cabin the total price for one "
         "passenger and the seats left. fastest_option and cheapest_option_per_cabin are worked "
-        "out by code: use them instead of comparing prices or times yourself.",
+        "out by code: use them instead of comparing prices or times yourself. If the customer "
+        "gave a departure time limit, pass it in departs_after / departs_before.",
         {
             "origin": text("Airport code, such as 'JFK'."),
             "destination": text("Airport code, such as 'SEA'."),
             "date": text("YYYY-MM-DD."),
+            "departs_after": {
+                "type": ["string", "null"],
+                "description": "Only trips leaving at or after this time, HH:MM 24-hour, such as "
+                               "'11:00'. null if the customer gave no limit.",
+            },
+            "departs_before": {
+                "type": ["string", "null"],
+                "description": "Only trips leaving at or before this time, HH:MM 24-hour. null if "
+                               "the customer gave no limit.",
+            },
         },
     ),
     function_tool(
