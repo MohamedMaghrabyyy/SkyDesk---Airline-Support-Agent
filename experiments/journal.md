@@ -657,3 +657,19 @@ From reading tasks 7, 21, 33 and 42 (each a general behaviour change, checked ag
 - **`add_days` tool** for every new date, so code does the date math (task 33).
 116 tests pass (3 new), official answers clean. The user's rule: if the build 29 check run isn't
 better, roll all four back.
+
+## 2026-12-11: The four fixes' check run, stopped at 15/29, and rollback
+
+Check run `data/runs/discarded/20261211-2150-code.json` (reasoning low, no DeepEval), stopped
+after 15 tasks: 10 passed, 5 failed (7, 11, 14, 17, 20), so it could no longer beat 26/29.
+By the user's rule (not better: roll back), all four fixes are reverted.
+- The cabin fix worked as meant: task 7's database is right for the first time (SkyDesk said
+  "basic economy", the customer asked to upgrade and cancel). It still missed the expected
+  total of upcoming flights ($1,628; SkyDesk said $2,076).
+- Task 21 passed (the payable-cards list).
+- New failures, mostly unlike the fixes: 11 transferred instead of acting; 14 booked the new
+  trip but couldn't cancel the old one (the customer didn't know the reason); 17 said a basic
+  economy booking can't be upgraded (wrong: its cabin can change); 20 the fake customer
+  insisted May 20, 2024 "isn't upcoming" and SkyDesk searched 2025 and 2027 (using add_days).
+  These tasks pass in other runs, so this looks like run-to-run noise, but the run was worse.
+Back to the code of the 25/29 run (commit before 2d36cdd).

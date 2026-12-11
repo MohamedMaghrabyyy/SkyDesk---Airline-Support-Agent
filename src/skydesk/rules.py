@@ -19,14 +19,8 @@ def paid_bags(membership: str, cabin: str, passengers: int, total_bags: int) -> 
 CANCEL_FLOWN = "Not possible here: part of this trip was already flown. Transfer to a human."
 CANCEL_ANY_REASON = "Allowed for any reason."
 CANCEL_INSURED = "Allowed only if the reason is health or weather (covered by insurance)."
-
-
-def cancel_refused(cabin: str, insured: bool) -> str:
-    """Why a booking can't be cancelled, naming its cabin (a fact the customer may act on)."""
-    insurance = "insurance that doesn't cover this reason" if insured else "no insurance"
-    return (f"Not allowed: a {cabin.replace('_', ' ')} booking, booked over 24 hours ago, "
-            f"not cancelled by the airline, and {insurance}. Only business bookings can be "
-            "cancelled for any reason.")
+CANCEL_NO = ("Not allowed: booked over 24 hours ago, not cancelled by the airline, not "
+             "business, and no insurance.")
 
 
 def cancel_rule(reservation: dict, flight_statuses: list[str]) -> str:
@@ -36,9 +30,7 @@ def cancel_rule(reservation: dict, flight_statuses: list[str]) -> str:
     if (NOW - reservation["created_at"] <= timedelta(hours=24)
             or "cancelled" in flight_statuses or reservation["cabin"] == "business"):
         return CANCEL_ANY_REASON
-    if reservation["insurance"]:
-        return CANCEL_INSURED
-    return cancel_refused(reservation["cabin"], insured=False)
+    return CANCEL_INSURED if reservation["insurance"] else CANCEL_NO
 
 
 def check_cancel(reservation: dict, flight_statuses: list[str], reason: str) -> None:
@@ -47,7 +39,10 @@ def check_cancel(reservation: dict, flight_statuses: list[str], reason: str) -> 
         raise ValueError("Part of this trip was already flown. Transfer to a human.")
     if rule == CANCEL_ANY_REASON or (rule == CANCEL_INSURED and reason in {"health", "weather"}):
         return
-    raise ValueError(cancel_refused(reservation["cabin"], insured=reservation["insurance"]))
+    raise ValueError(
+        "Not allowed: booked over 24 hours ago, not cancelled by the airline, not business, "
+        "and no insurance that covers this reason."
+    )
 
 
 def check_route(origin: str, destination: str, trip_type: str, legs: list[tuple[str, str]]) -> None:
