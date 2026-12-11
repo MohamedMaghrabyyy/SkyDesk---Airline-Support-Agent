@@ -586,3 +586,16 @@ depend on loading early. Tool names stay ours (not tau2's): our tools differ in 
 behaviour, `evals/official.py` maps the official names, and the pass check compares databases.
 
 117 tests pass (4 new), `evals/official.py` clean. Check run: the 29 build tasks, reasoning low.
+
+## 2026-12-11: Skills in the standard format
+
+By the user's request, the six skills moved from one Python dict to the standard skill layout:
+`src/skydesk/skills/<name>/SKILL.md`, each with YAML frontmatter (`name`, `description`: what
+it does and when to load it) and Markdown steps, checked with the skill-creator's validator
+(all six valid). Names are now kebab-case: book-trip, change-flights, add-bags,
+change-passengers, cancel-booking, compensation. `get_skill` lists every name + description
+in its tool description (always visible) and returns the steps on demand. Each skill now
+explains *why* where it matters (cabin before bags, never suggest a cancel reason, transfer
+last) and quotes the code's own texts (e.g. the cancellation rules). Behaviour and the guard
+are unchanged. 118 tests pass. The stopped run `data/runs/20261211-2028-code.json` (3 tasks,
+old skill names) is not resumed; the check run starts fresh.

@@ -176,7 +176,7 @@ def test_a_change_without_its_skill_is_refused(engine):
     confirmations = Confirmations()
     tools = make_tools(engine, USER, confirmations)
     confirmations.start_turn()
-    with pytest.raises(ValueError, match='get_skill with "cancel"'):
+    with pytest.raises(ValueError, match='get_skill with "cancel-booking"'):
         tools["cancel_reservation"](**CANCEL, confirm=False)
     assert status(engine) == "active"
 
@@ -185,9 +185,9 @@ def test_loading_the_skill_unlocks_its_tool_only(engine):
     confirmations = Confirmations()
     tools = make_tools(engine, USER, confirmations)
     confirmations.start_turn()
-    assert tools["get_skill"](name="cancel")["steps"] == SKILLS["cancel"]
+    assert tools["get_skill"](name="cancel-booking")["steps"] == SKILLS["cancel-booking"]["steps"]
     assert tools["cancel_reservation"](**CANCEL, confirm=False)["needs_confirmation"]
-    with pytest.raises(ValueError, match='get_skill with "add_bags"'):
+    with pytest.raises(ValueError, match='get_skill with "add-bags"'):
         tools["add_bags"](reservation_id=BOOKING, total_bags=5, payment_id="x", confirm=False)
 
 
@@ -205,6 +205,20 @@ def test_skills_only_name_real_tools_and_fields():
     known |= {"saved_passengers", "cheapest_option_per_cabin", "fastest_option", "seats_left",
               "free_bags", "paid_bags", "original_payment_method", "date_changes",
               "price_difference", "new_paid_bags", "total_bags"}
-    for name, steps in SKILLS.items():
-        named = set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", steps))
-        assert named <= known | set(SKILLS), (name, named - known)
+    for name, skill in SKILLS.items():
+        text = skill["description"] + skill["steps"]
+        named = set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", text))
+        assert named <= known, (name, named - known)
+        for other in re.findall(r"\b[a-z]+(?:-[a-z]+)+\b", text):  # skills it points to
+            assert other in SKILLS or other == "logged-in", (name, other)
+
+
+def test_every_skill_is_a_standard_skill_md():
+    """name + description frontmatter, kebab-case name matching the folder, short description."""
+    from skydesk.skills import FOLDER
+    assert sorted(path.name for path in FOLDER.iterdir() if path.is_dir()
+                  and path.name != "__pycache__") == sorted(SKILLS)
+    for name, skill in SKILLS.items():
+        assert re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name)
+        assert 50 < len(skill["description"]) <= 1024 and "<" not in skill["description"]
+        assert skill["steps"].startswith("# ") and "\n1. " in skill["steps"]

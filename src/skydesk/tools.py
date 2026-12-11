@@ -79,7 +79,7 @@ def check_delay_certificate(arguments: dict, confirmations: Confirmations) -> No
 
 def guarded(name: str, function, engine, user_id: str, confirmations: Confirmations):
     def handler(confirm: bool, **arguments) -> dict:
-        # 0. The steps first: no preview or change without the task's skill (skills.py).
+        # 0. The steps first: no preview or change without the task's skill (skills/).
         if SKILL_FOR[name] not in confirmations.skills:
             raise ValueError(f'Read the steps first: call get_skill with "{SKILL_FOR[name]}", '
                              "then follow them from step 1.")
@@ -117,7 +117,7 @@ def skill_loader(confirmations: Confirmations):
         if name not in SKILLS:
             raise ValueError(f"No skill called {name}. Skills: {', '.join(SKILLS)}.")
         confirmations.skills.add(name)
-        return {"skill": name, "steps": SKILLS[name]}
+        return {"skill": name, "steps": SKILLS[name]["steps"]}
     return get_skill
 
 
@@ -251,10 +251,9 @@ TOOLS = [
         "get_skill",
         "Get the step-by-step instructions for one kind of task. Call it as soon as you know "
         "what the customer wants, before asking them questions for it, and follow every step in "
-        "order. book_flights, change_flights, add_bags, change_passengers, cancel_reservation and "
-        "send_certificate refuse to run until their skill is loaded.",
-        {"name": choice(list(SKILLS), "book, change_flights (new flights, dates or cabin), "
-                                      "add_bags, change_passengers, cancel or compensation.")},
+        "order. The write tools refuse to run until their skill is loaded. Skills:\n"
+        + "\n".join(f"- {name}: {skill['description']}" for name, skill in SKILLS.items()),
+        {"name": choice(list(SKILLS), "The skill's name.")},
     ),
     function_tool(
         "transfer_to_human",
