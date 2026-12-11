@@ -134,7 +134,7 @@ def delayed_chat(engine):
 
 def test_no_delay_certificate_for_a_complaint_alone(delayed_chat):
     confirmations, tools = delayed_chat
-    with pytest.raises(ValueError, match="changed or cancelled"):
+    with pytest.raises(ValueError, match="wanted to change or cancel"):
         tools["send_certificate"](confirm=False, reservation_id=DELAYED_BOOKING, problem="delayed")
 
 
@@ -152,7 +152,7 @@ def test_delay_certificate_after_cancelling_the_booking(delayed_chat):
 def test_a_preview_alone_does_not_count_as_a_change(delayed_chat):
     confirmations, tools = delayed_chat
     tools["cancel_reservation"](confirm=False, reservation_id=DELAYED_BOOKING, reason="change_of_plan")
-    with pytest.raises(ValueError, match="changed or cancelled"):
+    with pytest.raises(ValueError, match="wanted to change or cancel"):
         tools["send_certificate"](confirm=False, reservation_id=DELAYED_BOOKING, problem="delayed")
 
 

@@ -151,5 +151,5 @@ def test_every_tool_named_in_the_instructions_exists():
     named = set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", INSTRUCTIONS))
     assert named, "expected the instructions to name some tools"
     # Fields of tool results the instructions point to (search_flights, get_reservation).
-    result_fields = {"cheapest_option_per_cabin", "fastest_option", "free_bags"}
+    result_fields = {"cheapest_option_per_cabin", "fastest_option", "free_bags", "paid_bags"}
     assert named <= {tool["function"]["name"] for tool in TOOLS} | result_fields

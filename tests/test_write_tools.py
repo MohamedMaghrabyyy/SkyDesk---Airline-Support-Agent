@@ -158,6 +158,12 @@ def test_basic_economy_cannot_change_flights(engine):
         change_flights(engine, *BASIC, cabin="basic_economy", flights=other_day, payment_id=card)
 
 
+def test_change_that_changes_nothing_is_refused(engine):
+    card = card_of(engine, BASIC[0], "credit_card")
+    with pytest.raises(ValueError, match="Nothing to change"):
+        change_flights(engine, *BASIC, cabin="basic_economy", flights=HAT036, payment_id=card)
+
+
 def test_new_flights_must_still_go_to_the_same_place(engine):
     card = card_of(engine, "chen_jackson_3290", "gift_card")
     wrong = [{"flight_number": "HAT036", "date": "2024-05-22"}]   # MSP -> MCO, not DFW <-> LAX
@@ -168,7 +174,7 @@ def test_new_flights_must_still_go_to_the_same_place(engine):
 
 def test_certificate_cannot_pay_for_changes(engine):
     with pytest.raises(ValueError, match="certificate can't pay"):
-        change_flights(engine, "mia_li_3668", "NO6JO3", cabin="business",
+        change_flights(engine, "mia_li_3668", "NO6JO3", cabin="economy",  # booked in business
                        flights=[{"flight_number": f["flight_number"], "date": f["date"]}
                                 for f in get_reservation(engine, "mia_li_3668", "NO6JO3")["flights"]],
                        payment_id="certificate_4856383")
@@ -192,6 +198,9 @@ def test_booking_total_seats_and_used_certificate(engine):
                           payment_ids=["certificate_4856383", "credit_card_4421486"])
 
     assert result["total"] == 180
+    # The preview shows the whole bag picture, not just the paid ones (task 20).
+    assert (result["total_bags"], result["paid_bags"]) == (4, 1)
+    assert result["free_bags"] == {"membership": "gold", "per_passenger": 3, "total": 3}
     assert result["payments"] == [
         {"payment_id": "certificate_4856383", "amount": 100},
         {"payment_id": "credit_card_4421486", "amount": 80},

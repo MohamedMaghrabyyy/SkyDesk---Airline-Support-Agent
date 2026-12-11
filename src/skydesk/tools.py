@@ -61,8 +61,9 @@ NOT_CONFIRMED = (
 
 
 NO_DELAY_CERTIFICATE = (
-    "No certificate yet: for a delayed flight, compensation is only given after the booking "
-    "was changed or cancelled in this chat. Ask if they want to change or cancel it first."
+    "No certificate: for a delayed flight, compensation is only given if the customer wanted "
+    "to change or cancel this booking and that was done in this chat. Never suggest or make a "
+    "change just to get compensation."
 )
 
 

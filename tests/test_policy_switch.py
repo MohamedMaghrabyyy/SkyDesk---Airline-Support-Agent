@@ -5,7 +5,7 @@ import pytest
 
 from skydesk.bookings import (add_bags, book_flights, cancel_reservation, change_flights,
                               change_passengers, get_reservation, send_certificate)
-from test_write_tools import BASIC, MIA_TRIP, THREE, card_of
+from test_write_tools import BASIC, HAT036, MIA_TRIP, THREE, card_of
 
 
 @pytest.fixture
@@ -59,3 +59,9 @@ def test_the_app_refuses_to_start_with_rules_off(rules_off):
     with pytest.raises(RuntimeError, match="Experiment 1 only"):
         importlib.import_module("skydesk.api")
     sys.modules.pop("skydesk.api", None)
+
+
+def test_a_change_that_changes_nothing_is_still_refused(engine, rules_off):
+    card = card_of(engine, BASIC[0], "credit_card")
+    with pytest.raises(ValueError, match="Nothing to change"):
+        change_flights(engine, *BASIC, cabin="basic_economy", flights=HAT036, payment_id=card)

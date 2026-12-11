@@ -346,3 +346,18 @@ used it correctly).
 | 11 | SkyDesk was right (refused removing a passenger, offered the $5,244 downgrade refund); the fake customer kept wanting the full $5,700 | Fake customer | No |
 
 Also seen: an OpenAI call can hang for the client's 10-minute default timeout.
+
+## 2026-12-11: Fixes from the second reading pass (one batch)
+
+| Fix | What changed | Aimed at |
+|---|---|---|
+| No fake changes | `change_flights` refuses a change with the same flights and cabin ("Nothing to change"). A data check, so always on, also with policy checks off. | 38 |
+| Delay refusal text | No longer says "ask if they want to change or cancel it first"; now says compensation needs a change the customer wanted, never one made just for compensation. | 38 |
+| Bags in the booking preview | `book_flights` returns `total_bags` and `free_bags` next to `paid_bags` (shared `bag_allowance` helper). | 20 |
+| Instructions | Answer what was asked, don't volunteer offers (but give the facts their request needs); no `send_certificate` before the customer asks; preview before quoting a cost or payment split; one cabin per booking, a one-flight upgrade is refused, not transferred; say old and new date when moving a flight; finish what's allowed before transferring. | 14, 33, 38, 39 |
+
+Bag math re-checked against policy.md (membership + cabin allowance, $50 per extra bag, only new
+extra bags charged): bag unit tests and the 5 official bag changes pass. No client timeout fix
+(the user's choice). Checks: 101 tests pass, `evals/official.py` runs all 49 official changes
+cleanly (none relied on a no-change update), `evals/score.py` self-check ok. Not tested by an
+eval run yet.

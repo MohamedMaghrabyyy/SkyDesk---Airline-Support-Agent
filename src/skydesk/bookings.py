@@ -126,18 +126,20 @@ def get_my_profile(engine, user_id: str) -> dict:
         })
 
 
+def bag_allowance(membership: str, cabin: str, passengers: int) -> dict:
+    """Free checked bags, as get_reservation and the book_flights preview show them."""
+    each = free_bags_each(membership, cabin)
+    return {"membership": membership, "per_passenger": each, "total": each * passengers}
+
+
 def get_reservation(engine, user_id: str, reservation_id: str) -> dict:
     """The booking, plus two things worked out by code so SkyDesk never does them in its head:
     the free bag allowance and whether (and for which reasons) it may be cancelled."""
     with engine.connect() as connection:
         reservation, statuses = find_reservation(connection, user_id, reservation_id)
         membership = membership_of(connection, user_id)
-    each = free_bags_each(membership, reservation["cabin"])
-    reservation["free_bags"] = {
-        "membership": membership,
-        "per_passenger": each,
-        "total": each * len(reservation["passengers"]),
-    }
+    reservation["free_bags"] = bag_allowance(membership, reservation["cabin"],
+                                             len(reservation["passengers"]))
     if policy_checks_on():  # a policy.md rule, so not shown in the rules-in-prompt setup
         reservation["cancellation"] = (
             "Already cancelled." if reservation["status"] == "cancelled"
@@ -522,6 +524,11 @@ def change_flights(engine, user_id: str, reservation_id: str, cabin: str, flight
 
         flights_changed = wanted != list(old)
         cabin_changed = cabin != reservation["cabin"]
+        if not flights_changed and not cabin_changed:
+            # Not a policy rule: a "change" that changes nothing must not count as one
+            # (e.g. to unlock a delay certificate, which needs a real change in the chat).
+            raise ValueError("Nothing to change: these are the flights and cabin the booking "
+                             "already has.")
         flown = [key for key, f in old.items() if f["status"] in TAKEN_OFF]
         legs = flight_legs(connection, [{"flight_number": n} for n, _ in wanted])
         if policy_checks_on():
@@ -581,7 +588,8 @@ def book_flights(engine, user_id: str, origin: str, destination: str, trip_type:
         check_route(origin, destination, trip_type,
                     flight_legs(connection, [{"flight_number": n} for n, _ in wanted]))
         prices = [seat_price(connection, number, day, cabin, len(people)) for number, day in wanted]
-        bags_to_pay = paid_bags(membership_of(connection, user_id), cabin, len(people), total_bags)
+        membership = membership_of(connection, user_id)
+        bags_to_pay = paid_bags(membership, cabin, len(people), total_bags)
         total = (sum(prices) * len(people)
                  + (INSURANCE_FEE * len(people) if insurance else 0)
                  + bags_to_pay * EXTRA_BAG_FEE)
@@ -622,6 +630,7 @@ def book_flights(engine, user_id: str, origin: str, destination: str, trip_type:
         "reservation_id": reservation_id, "total": total,
         "flights": [{"flight_number": n, "date": d, "price": p}
                     for (n, d), p in zip(wanted, prices)],
+        "total_bags": total_bags, "free_bags": bag_allowance(membership, cabin, len(people)),
         "paid_bags": bags_to_pay, "insurance": insurance,
         "payments": [{"payment_id": pid, "amount": amount} for pid, amount in payments],
     })
