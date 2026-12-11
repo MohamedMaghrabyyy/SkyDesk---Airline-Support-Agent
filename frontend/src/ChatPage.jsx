@@ -7,6 +7,10 @@ import formatText from './formatText.jsx'
 // (customer from the token, conversation_id), so a new ID starts a fresh chat.
 const newChatId = () => crypto.randomUUID()
 
+// Same as MAX_MESSAGE_CHARS in api.py. The box stops at this length; the count shows near it.
+const MAX_CHARS = 1000
+const SHOW_COUNT_FROM = 800
+
 export default function ChatPage({ session, onLogout }) {
   const [chatId, setChatId] = useState(newChatId)
   const [messages, setMessages] = useState([])  // [{role: 'customer' | 'skydesk', text}]
@@ -68,7 +72,10 @@ export default function ChatPage({ session, onLogout }) {
         onLogout('Your login has expired. Please log in again.')  // back to the login page
         return
       }
-      setError(e.status ? 'Something went wrong on our side. Please send that again.' : e.message)
+      // Our limits (too long, too many messages, chat full, SkyDesk busy) explain themselves;
+      // anything else is a bug on our side.
+      const explained = [422, 429, 503].includes(e.status) || !e.status
+      setError(explained ? e.message : 'Something went wrong on our side. Please send that again.')
       setDraft((typed) => typed || text)  // give the message back, unless they typed a new one
     } finally {
       setThinking(false)
@@ -130,14 +137,22 @@ export default function ChatPage({ session, onLogout }) {
           <textarea
             ref={inputRef}
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => setDraft(e.target.value.slice(0, MAX_CHARS))}
+            maxLength={MAX_CHARS}
             onKeyDown={onKeyDown}
             placeholder="Type your message…"
             rows={2}
             autoFocus
             aria-label="Your message"
             data-testid="chat-input"
+            aria-describedby="char-count"
           />
+          {draft.length >= SHOW_COUNT_FROM && (
+            <span id="char-count" data-testid="char-count" aria-live="polite"
+                  className={`char-count${draft.length >= MAX_CHARS ? ' full' : ''}`}>
+              {draft.length}/{MAX_CHARS}
+            </span>
+          )}
           <button type="submit" disabled={thinking || !draft.trim()} data-testid="send">
             Send
           </button>

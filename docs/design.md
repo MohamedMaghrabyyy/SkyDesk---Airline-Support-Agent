@@ -1701,6 +1701,8 @@ Change one thing, then run all 30 again, because fixing one can break another. D
 
 **Step 4. Protect it.** A timeout on SkyDesk's calls, a message length limit, a limit on messages, logins and sign-ups per visitor, and a spending cap on your OpenAI key.
 
+**As built:** each model call has a 60-second time limit (one retry); messages are at most 1000 characters (the chat box stops there and shows a count from 800); a chat holds 40 messages, then asks for a new chat; per visitor (IP) and per customer at most 10 messages a minute and 150 a day, 3000 a day for everyone; 10 logins a minute and 5 sign-ups an hour per visitor; at most 10 chats per customer and 2000 in all are kept in memory. The counts live in memory (`skydesk/limits.py`), which works because there is one worker. A failed model call returns 503 and the chat forgets that message, so sending it again works. The spending cap is set on the OpenAI website (a monthly budget on the project), not in code.
+
 **Why:** it's public and every message costs you money.
 
 **Step 5. Put the API in Docker.** Make a separate `requirements-app.txt` with only what the app needs: `fastapi uvicorn sqlalchemy psycopg[binary] pyjwt argon2-cffi openai langfuse python-dotenv`.

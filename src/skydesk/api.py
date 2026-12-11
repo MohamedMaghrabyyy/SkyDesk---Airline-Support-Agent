@@ -10,15 +10,22 @@ GET  /reservations (needs the token) -> {reservations, payment_methods} for the 
 
 Every chat message is traced in LangFuse: one "skydesk-chat" trace per message, with each
 model call and each tool run inside it.
+
+Protection (it's public and every message costs money): a time limit on each model call,
+a message length limit, a message limit per chat, rate limits per visitor (IP address) and
+customer, a daily limit for everyone, and a cap on chats kept in memory. The OpenAI spending
+cap is set on the OpenAI website, not here.
 """
 import skydesk.config  # noqa: F401  (loads .env and turns on logging first)
 
+import logging
 import os
 import re
 from dataclasses import dataclass
 from datetime import date
 
-from fastapi import Depends, FastAPI, HTTPException
+import openai
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from langfuse import observe, propagate_attributes
 from langfuse.openai import OpenAI  # same client, but every model call is recorded
@@ -29,9 +36,12 @@ from skydesk.auth import (create_customer, create_token, current_user_id, find_c
 from skydesk.bookings import my_bookings, policy_checks_on
 from skydesk.conversation import answer_message
 from skydesk.db import get_engine
+from skydesk.limits import DAY, HOUR, MINUTE, Limits
 
 if not policy_checks_on():
     raise RuntimeError("SKYDESK_POLICY_CHECKS=off is for Experiment 1 only. Never run the app with it.")
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="SkyDesk")
 # The website runs on another address (Vite: http://localhost:5173), so the browser asks the API
@@ -43,8 +53,19 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 engine = get_engine()   # the app database, "airline"
-client = OpenAI()       # reads OPENAI_API_KEY from the environment
+# Reads OPENAI_API_KEY. Without a timeout one stuck call could hang a chat for 10 minutes.
+client = OpenAI(timeout=60, max_retries=1)
 conversations = {}      # (user_id, conversation_id) -> Conversation
+limiter = Limits()      # request counts, in memory like the chats
+
+MAX_MESSAGE_CHARS = 1000      # the chat box on the website has the same limit
+MAX_TURNS_PER_CHAT = 40       # customer messages in one chat, then "start a new chat"
+MAX_CHATS_PER_CUSTOMER = 10   # older chats of the same customer are forgotten
+MAX_CHATS = 2000              # chats in memory for everyone; the oldest are forgotten
+CHAT_LIMITS = [(10, MINUTE), (150, DAY)]   # per visitor and per customer
+EVERYONE_CHAT_LIMITS = [(3000, DAY)]       # all visitors together
+AUTH_LIMITS = [(10, MINUTE), (100, DAY)]   # logins and demo logins per visitor
+SIGNUP_LIMITS = [(5, HOUR), (20, DAY)]     # sign-ups per visitor
 
 
 # Three benchmark customers anyone can try without a password: one button each on the login
@@ -89,12 +110,28 @@ class ChatRequest:
     message: str
 
 
+def visitor(request: Request) -> str:
+    """The visitor's IP address. Behind the host's proxy, uvicorn needs --proxy-headers so this
+    is the visitor's address, not the proxy's."""
+    return request.client.host if request.client else "unknown"
+
+
+def check_limit(key: tuple, rules: list, message: str) -> None:
+    if not limiter.allow(key, rules):
+        raise HTTPException(status_code=429, detail=message)
+
+
+def check_auth_limit(request: Request) -> None:
+    check_limit(("auth", visitor(request)), AUTH_LIMITS,
+                "Too many login attempts. Please wait a minute and try again.")
+
+
 @app.get("/demo-customers")
 def demo_customers() -> list[dict]:
     return DEMO_CUSTOMERS
 
 
-@app.post("/demo-login")
+@app.post("/demo-login", dependencies=[Depends(check_auth_limit)])
 def demo_login(request: DemoLoginRequest) -> dict:
     demo = next((c for c in DEMO_CUSTOMERS if c["user_id"] == request.user_id), None)
     if demo is None:
@@ -102,7 +139,7 @@ def demo_login(request: DemoLoginRequest) -> dict:
     return {"token": create_token(demo["user_id"]), "name": demo["name"].split()[0]}
 
 
-@app.post("/login")
+@app.post("/login", dependencies=[Depends(check_auth_limit)])
 def login(request: LoginRequest) -> dict:
     customer = find_customer(engine, request.email.strip().lower())
     if not password_is_right(customer, request.password):
@@ -113,7 +150,9 @@ def login(request: LoginRequest) -> dict:
 
 
 @app.post("/signup")
-def signup(request: SignupRequest) -> dict:
+def signup(request: SignupRequest, http: Request) -> dict:
+    check_limit(("signup", visitor(http)), SIGNUP_LIMITS,
+                "Too many new accounts from here. Please try again later.")
     email = request.email.strip().lower()
     first_name, last_name = request.first_name.strip(), request.last_name.strip()
     if not first_name or not last_name or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
@@ -136,10 +175,47 @@ def reply(user_id: str, conversation_id: str, message: str) -> dict:
         return answer_message(conversations, engine, client, user_id, conversation_id, message)
 
 
+def make_room(user_id: str, conversation_id: str) -> None:
+    """Before a new chat is stored: forget this customer's oldest chats past
+    MAX_CHATS_PER_CUSTOMER, and everyone's oldest past MAX_CHATS (dicts keep their order)."""
+    if (user_id, conversation_id) in conversations:
+        return
+    mine = [key for key in conversations if key[0] == user_id]
+    for key in mine[:len(mine) - MAX_CHATS_PER_CUSTOMER + 1]:
+        del conversations[key]
+    while len(conversations) >= MAX_CHATS:
+        del conversations[next(iter(conversations))]
+
+
 @app.post("/chat")
-def chat(request: ChatRequest, user_id: str = Depends(current_user_id)) -> dict:
+def chat(request: ChatRequest, http: Request, user_id: str = Depends(current_user_id)) -> dict:
     # user_id comes only from the token, never from the request body.
-    return reply(user_id, request.conversation_id, request.message)
+    message = request.message.strip()
+    if not message:
+        raise HTTPException(status_code=422, detail="Please type a message.")
+    if len(message) > MAX_MESSAGE_CHARS:
+        raise HTTPException(status_code=422,
+                            detail=f"Messages can be at most {MAX_MESSAGE_CHARS} characters.")
+    if not 1 <= len(request.conversation_id) <= 100:
+        raise HTTPException(status_code=422, detail="Bad chat ID.")
+    chat = conversations.get((user_id, request.conversation_id))
+    if chat and chat.confirmations.turn >= MAX_TURNS_PER_CHAT:
+        raise HTTPException(status_code=429,
+                            detail="This chat is full. Please start a new chat.")
+    slow_down = "Too many messages. Please wait a minute and try again."
+    check_limit(("chat-ip", visitor(http)), CHAT_LIMITS, slow_down)
+    check_limit(("chat-user", user_id), CHAT_LIMITS, slow_down)
+    check_limit(("chat-everyone",), EVERYONE_CHAT_LIMITS,
+                "SkyDesk has had too many messages today. Please come back tomorrow.")
+    make_room(user_id, request.conversation_id)
+    try:
+        return reply(user_id, request.conversation_id, message)
+    except openai.APIError:
+        # Timeouts, no connection, OpenAI busy or out of budget: the customer can try again.
+        # Our own bugs aren't caught here, so they still show up as errors.
+        logger.exception("model call failed")
+        raise HTTPException(status_code=503,
+                            detail="SkyDesk couldn't answer just now. Please send that again.")
 
 
 @app.get("/reservations")

@@ -41,6 +41,7 @@ def web(engine, monkeypatch):
     monkeypatch.setattr(api, "engine", engine)
     monkeypatch.setattr(api, "client", LookupClient())
     monkeypatch.setattr(api, "conversations", {})
+    monkeypatch.setattr(api, "limiter", api.Limits())  # fresh counts for every test
     monkeypatch.setenv("AGENT_MODEL", "fake-model")
     return TestClient(api.app)
 
@@ -165,3 +166,65 @@ def test_bookings_panel_shows_a_change(web, engine):
     cancel_reservation(engine, "mia_li_3668", "NO6JO3", "change_of_plan")
     after = {b["reservation_id"]: b for b in bookings(web, token).json()["reservations"]}
     assert after["NO6JO3"]["status"] == "cancelled" and not after["NO6JO3"]["upcoming"]
+
+
+# --- Phase 5 Step 4: protection -------------------------------------------------------------
+
+def test_long_and_empty_messages_are_refused(web):
+    token = login(web).json()["token"]
+    too_long = chat(web, token, "x" * (api.MAX_MESSAGE_CHARS + 1))
+    assert too_long.status_code == 422 and "1000 characters" in too_long.json()["detail"]
+    assert chat(web, token, "   ").status_code == 422
+    assert api.conversations == {}  # nothing reached SkyDesk
+
+
+def test_too_many_messages_from_one_visitor_are_slowed_down(web, monkeypatch):
+    monkeypatch.setattr(api, "CHAT_LIMITS", [(2, 60)])
+    token = login(web).json()["token"]
+    assert chat(web, token, "Show me 4WQ150").status_code == 200
+    assert chat(web, token, "Show me 4WQ150").status_code == 200
+    third = chat(web, token, "Show me 4WQ150")
+    assert third.status_code == 429 and "wait a minute" in third.json()["detail"]
+
+
+def test_a_full_chat_asks_for_a_new_one(web, monkeypatch):
+    monkeypatch.setattr(api, "MAX_TURNS_PER_CHAT", 1)
+    token = login(web).json()["token"]
+    assert chat(web, token, "Show me 4WQ150").status_code == 200
+    full = chat(web, token, "Show me 4WQ150")
+    assert full.status_code == 429 and "new chat" in full.json()["detail"]
+
+
+def test_too_many_logins_are_refused(web, monkeypatch):
+    monkeypatch.setattr(api, "AUTH_LIMITS", [(2, 60)])
+    assert login(web, password="wrong one").status_code == 401
+    assert login(web, password="wrong one").status_code == 401
+    assert login(web).status_code == 429  # even the right password waits
+
+
+def test_old_chats_are_forgotten(web, monkeypatch):
+    monkeypatch.setattr(api, "MAX_CHATS_PER_CUSTOMER", 2)
+    token = login(web).json()["token"]
+    for chat_id in ("a", "b", "c"):
+        web.post("/chat", json={"conversation_id": chat_id, "message": "Show me 4WQ150"},
+                 headers={"Authorization": f"Bearer {token}"})
+    assert [key[1] for key in api.conversations] == ["b", "c"]
+
+
+def test_a_failed_model_call_is_a_503_and_can_be_sent_again(web, monkeypatch):
+    import httpx
+    import openai
+
+    def stuck(**kwargs):
+        raise openai.APITimeoutError(request=httpx.Request("POST", "https://api.openai.com"))
+
+    token = login(web).json()["token"]
+    working = api.client
+    monkeypatch.setattr(api, "client", SimpleNamespace(
+        chat=SimpleNamespace(completions=SimpleNamespace(create=stuck))))
+    failed = chat(web, token, "Show me 4WQ150")
+    assert failed.status_code == 503 and "send that again" in failed.json()["detail"]
+    (conversation,) = api.conversations.values()
+    assert conversation.messages == [] and conversation.confirmations.turn == 0  # forgotten
+    monkeypatch.setattr(api, "client", working)
+    assert chat(web, token, "Show me 4WQ150").status_code == 200

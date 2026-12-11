@@ -112,6 +112,8 @@ form p.small { margin: -4px 0 0; }
   background: var(--bg); color: var(--text); resize: none;
 }
 .composer textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.char-count { align-self: flex-end; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.char-count.full { color: var(--error); font-weight: 600; }
 @media (max-width: 600px) { .message { max-width: 92%; } }
 
 /* Chat + bookings side by side; stacked on small screens */

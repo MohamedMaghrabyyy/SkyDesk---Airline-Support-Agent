@@ -42,8 +42,15 @@ def answer_message(conversations: dict, engine, client, user_id: str,
         conversations[key] = Conversation(engine, user_id)
     conversation = conversations[key]
 
+    before, turn = conversation.messages, conversation.confirmations.turn
     conversation.start_turn(text)
-    answer, messages = run_agent(client, conversation.handlers, INSTRUCTIONS,
-                                 conversation.messages)
+    try:
+        answer, messages = run_agent(client, conversation.handlers, INSTRUCTIONS,
+                                     conversation.messages)
+    except Exception:
+        # e.g. the model call timed out: forget this message, so sending it again works
+        # exactly like the first try (same turn, so a "yes" still confirms the preview).
+        conversation.messages, conversation.confirmations.turn = before, turn
+        raise
     conversation.messages = messages  # includes the tool calls, so SkyDesk sees them next time
     return {"answer": answer["answer"]}
