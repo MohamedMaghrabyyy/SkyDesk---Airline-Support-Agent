@@ -633,3 +633,12 @@ Reading pass on 21 and 42 (both passed in the 26/29 run):
   each booking you counted and ask whether those are the ones they mean" made it more careful;
   could be noise.
 Neither failure touches the cabin-first code change. Nothing changed after this pass.
+
+## 2026-12-11: README results and where things stand
+
+README rewritten for GitHub: description, how it works, pass-check table, a second table with
+DeepEval scores plus SkyDesk cost per chat and reply time (median / p90), both read back from
+LangFuse for every eval conversation (task 39 left out), and the judge cost from DeepEval.
+The reasoning runs answered faster (about 3.7 s median vs 7.5 s on the held-out 20). The 25/29
+run is left out of the README table (the user's choice). Next: Phase 5 (website and launch);
+next steps are listed at the top of CLAUDE.md.
