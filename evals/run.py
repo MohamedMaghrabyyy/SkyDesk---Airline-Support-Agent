@@ -70,7 +70,10 @@ class Offline(Exception):
 # Never played or counted (the user's choice, 2026-12-11): task 39's answer key breaks
 # policy.md (it cancels an insured economy booking for a reason insurance doesn't cover), so a
 # correct agent can't pass it. The build set is 29 tasks from then on: 12 act, 17 refuse.
-EXCLUDED = {"39": "its answer key breaks the policy"}
+EXCLUDED = {
+    "39": "its answer key breaks the policy",
+    "7": "valid policy loophole the fake customer only asks for on the words 'basic economy'",
+}
 
 
 def allowed_ids(final: bool) -> list[str]:

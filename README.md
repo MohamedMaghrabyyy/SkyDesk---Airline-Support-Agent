@@ -34,19 +34,20 @@ so a pushy customer can't talk SkyDesk into something the rules forbid.
 
 A task passes only if **the database ends up exactly as the official answer leaves it** and
 SkyDesk said the required facts. This is checked by code, not by an LLM. A fake customer (an
-LLM playing the task's script) does the chatting. Tasks: 29 build tasks for tuning (12 where
+LLM playing the task's script) does the chatting. Tasks: 28 build tasks for tuning (11 where
 SkyDesk should act, 17 where it should refuse; task 39 is left out because its answer key breaks
-the policy) and 20 held-out tasks (13 act, 7 refuse) kept unseen until the final runs.
+the policy, and task 7 because its answer is a valid policy loophole that the fake customer only
+asks for when SkyDesk uses the exact words "basic economy") and 20 held-out tasks (13 act, 7 refuse) kept unseen until the final runs.
 
 ### Pass check (the score)
 
 | Setup | Tasks | Should act | Should refuse | All |
 |---|---|---|---|---|
-| Rules only in the prompt (baseline, 3 runs) | build 29 | 1.7/12 | 8.7/17 | 10.3/29 (36%) |
-| Rules in code (3 runs) | build 29 | 4.8/12 | 13.6/17 | 18.4/29 (64%) |
-| + confirmation switch, code does the math | build 29 | 6/12 | 16/17 | 22/29 (76%) |
-| + reasoning (effort low) | build 29 | 7/12 | 16/17 | 23/29 (79%) |
-| + card brand, airport check, date direction | build 29 | 9/12 | 17/17 | **26/29 (90%)** |
+| Rules only in the prompt (baseline, 3 runs) | build 28 | 1.7/11 | 8.7/17 | 10.3/28 (37%) |
+| Rules in code (3 runs) | build 28 | 4.8/11 | 13.6/17 | 18.4/28 (66%) |
+| + confirmation switch, code does the math | build 28 | 6/11 | 16/17 | 22/28 (79%) |
+| + reasoning (effort low) | build 28 | 7/11 | 16/17 | 23/28 (82%) |
+| + card brand, airport check, date direction | build 28 | 9/11 | 17/17 | **26/28 (93%)** |
 | **Final** | held-out 20 | 9/13 | 7/7 | **16/20 (80%)** |
 
 The biggest single
@@ -68,11 +69,11 @@ the gap; the model is one setting (`AGENT_MODEL`).
 
 | Setup | Tasks | Tool | Args* | Answer | Done | Faithful | Steps | SkyDesk cost / chat | Judge cost / chat | Reply time (median / p90) |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Rules only in the prompt | build 29 | 0.62 | 0.21 | 0.55 | 0.73 | 0.94 | 0.54 | $0.0016 | $0.0046 | 5.0 s / 10.7 s |
-| Rules in code | build 29 | 0.82 | 0.12 | 0.73 | 0.72 | 0.96 | 0.57 | $0.0015 | $0.0045 | 5.3 s / 10.1 s |
-| + confirmation switch, code does the math | build 29 | 0.81 | 0.24 | 0.77 | 0.74 | 0.98 | 0.68 | $0.0017 | $0.0047 | 7.3 s / 13.6 s |
-| + reasoning (effort low) | build 29 | 0.82 | 0.14 | 0.77 | 0.75 | 0.96 | 0.74 | $0.0014 | $0.0042 | 3.9 s / 7.1 s |
-| + card brand, airport check, date direction | build 29 | **0.93** | 0.17 | **0.89** | 0.71 | 0.97 | 0.74 | $0.0016 | $0.0043 | 4.7 s / 11.6 s |
+| Rules only in the prompt | build 28 | 0.61 | 0.18 | 0.56 | 0.72 | 0.94 | 0.55 | $0.0016 | $0.0046 | 5.0 s / 10.7 s |
+| Rules in code | build 28 | 0.84 | 0.06 | 0.76 | 0.72 | 0.95 | 0.57 | $0.0015 | $0.0045 | 5.3 s / 10.1 s |
+| + confirmation switch, code does the math | build 28 | 0.86 | 0.17 | 0.81 | 0.73 | 0.98 | 0.69 | $0.0017 | $0.0047 | 7.3 s / 13.6 s |
+| + reasoning (effort low) | build 28 | 0.85 | 0.07 | 0.81 | 0.75 | 0.96 | 0.74 | $0.0014 | $0.0042 | 3.9 s / 7.1 s |
+| + card brand, airport check, date direction | build 28 | **0.93** | 0.15 | **0.90** | 0.71 | 0.97 | 0.74 | $0.0016 | $0.0043 | 4.7 s / 11.6 s |
 | **Final** | held-out 20 | **0.80** | 0.07 | **0.78** | 0.68 | 0.97 | **0.76** | $0.0019 | $0.0048 | 3.7 s / 6.6 s |
 
 DeepEval scores run from 0 to 1 (higher is better). They are an LLM judge's opinion, used to
@@ -97,6 +98,8 @@ conversation:
   per reply.
 - **Judge cost** is the DeepEval judge's own cost (reported by DeepEval, not LangFuse).
 - LangFuse may not price reasoning tokens, so the reasoning rows' cost may be too low.
+- Cost and reply time are averages over every conversation of the run (tasks 39 and 7 included);
+  the pass check and DeepEval columns leave those two tasks out.
 - The first four rows' DeepEval averages include task 39.
 
 ## Tech stack

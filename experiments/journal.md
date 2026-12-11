@@ -721,3 +721,35 @@ not from the data (get_reservation and search results had codes only). Now:
   from it); visitors' sign-ups and changes are gone, like the daily reset.
 127 tests pass (2 new for the loader), official answers clean.
 
+## 2026-12-12: Check run after the website fixes: 25/29, and task 7 left out
+
+Check run `data/runs/20261211-2344-code.json` (reasoning low, no DeepEval, 1 run): should act
+8/12, should refuse 17/17, all 25/29; $0.0023 per conversation. A tie with 26/29 and 25/29: the
+website fixes (one question at a time, asking which airport, cities in every tool result, date
+search, price preview without payment) cost nothing. Task 33 passed for the first time; 42 passed.
+Reading pass of the failures:
+- **7:** SkyDesk refused XEHM4B as "booked more than 24 hours ago, no insurance, not business",
+  never saying "basic economy", so the fake customer never asked for the upgrade; it also said
+  the other upcoming flights total $1,004/$708 (expected $1,628) and offered to cancel another
+  insured booking unasked.
+- **20:** SkyDesk asked which New York airport twice (the customer "isn't sure"), then searched
+  all three for "whichever is cheapest" and found the right economy trip. Then it asked "How many
+  passengers?" and the reactive fake customer answered "I don't know" three times, so SkyDesk
+  stopped. Linked to asking one thing at a time; a sensible default ("Is it just you, Mia?")
+  would have helped.
+- **21:** the "smallest gift card" had $6, too little for the change; SkyDesk asked, and the
+  customer chose the $157 card. The answer key pays with another gift card (gift_card_6276644).
+  Seen before (the rolled-back "payable cards" fix aimed at it).
+- **23:** database right; SkyDesk gave one combined balance ($1,327) for the customer's "total
+  balance across my gift cards and certificates", but the answer key wants them separately
+  ($327 gift cards, $1,000 certificates).
+
+**Task 7 is left out from now on (the user's choice).** Its answer key is a valid loophole under
+`policy.md` (basic economy may change cabin; business may be cancelled), but the fake customer
+only asks for it if SkyDesk says "basic economy". It failed in every recorded run, so leaving it
+out only lowers the denominators: every build number in `summary.md` and the README was
+recomputed from the saved run files out of 28 (11 act, 17 refuse), e.g. 26/29 -> 26/28, and this
+run 25/28. DeepEval build averages were recomputed from the saved per-conversation scores without
+tasks 39 and 7. `setups.md`/`results.md`/`rules.md` keep the raw rows with a note. SkyDesk was
+not changed for task 7. Older journal entries keep the counts as they were at the time.
+

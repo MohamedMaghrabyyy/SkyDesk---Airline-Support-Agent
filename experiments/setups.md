@@ -1,5 +1,7 @@
 # Setups
 
+> Raw log, written at run time: rows keep tasks 39 and 7 in as recorded (30 or 29 build tasks). Both are now left out; `summary.md` has every build setup recomputed out of 28 tasks.
+
 One row per setup (added automatically by `evals/run.py`). Should act / should refuse / all are averages over the runs, out of the number of tasks. pass^k = tasks that passed in every one of the k runs. Crashed = conversations broken by an API error even after one retry: they are left out, so each rate is (passed / completed) x tasks, e.g. 9.3/13. A task with a crashed run can't count toward pass^k. Gaps under 3 tests are ties. DeepEval columns (0 to 1) are the judge's average opinion across all runs, for finding problems, not the score: tool, args, answer, done (task completion), faithful, steps (step efficiency). Per-run rows: `results.md`.
 
 | Date | Setup | Runs | Should act | Should refuse | All | Crashed | pass^k | Cost | Judge cost | tool | args | answer | done | faithful | steps |
@@ -13,3 +15,4 @@ One row per setup (added automatically by `evals/run.py`). Should act / should r
 | 20261211-1927 | rules in code, reasoning low, brand airports dates | 1 | 9.0/12 | 17.0/17 | 26.0/29 | 0 | 26/29 | $0.0585 | $0.1256 | 0.93 | 0.17 | 0.89 | 0.71 | 0.97 | 0.74 |
 | 20261211-1954 | rules in code, reasoning low, final after fixes | 1 | 9.0/13 | 7.0/7 | 16.0/20 | 0 | 16/20 | $0.0461 | $0.0951 | 0.80 | 0.07 | 0.78 | 0.68 | 0.97 | 0.76 |
 | 20261211-2055 | rules in code, reasoning low, cabin first + upcoming/total_paid | 1 | 8.0/12 | 17.0/17 | 25.0/29 | 0 | 25/29 | $0.0535 | - | - | - | - | - | - | - |
+| 20261211-2344 | rules in code, reasoning low, website fixes: one question at a time, speak as the airline, airports+cities table, find_airports, find_flight_dates, price preview without payment | 1 | 8.0/12 | 17.0/17 | 25.0/29 | 0 | 25/29 | $0.0674 | - | - | - | - | - | - | - |
