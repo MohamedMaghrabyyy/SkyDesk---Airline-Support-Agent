@@ -1,0 +1,7 @@
+# Setups
+
+One row per setup (added automatically by `evals/run.py`). Should act / should refuse / all are averages over the runs, out of the number of tasks. pass^k = tasks that passed in every one of the k runs. Crashed = conversations broken by an API error even after one retry: they are left out, so each rate is (passed / completed) x tasks, e.g. 9.3/13. A task with a crashed run can't count toward pass^k. Gaps under 3 tests are ties. DeepEval columns (0 to 1) are the judge's average opinion across all runs, for finding problems, not the score: tool, args, answer, done (task completion), faithful, steps (step efficiency). Per-run rows: `results.md`.
+
+| Date | Setup | Runs | Should act | Should refuse | All | Crashed | pass^k | Cost | Judge cost | tool | args | answer | done | faithful | steps |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 20261211-0141 | rules in prompt, baseline | 3 | 1.3/13 | 8.7/17 | 10.0/30 | 0 | 5/30 | $0.1790 | $0.4107 | 0.62 | 0.21 | 0.55 | 0.73 | 0.94 | 0.54 |
