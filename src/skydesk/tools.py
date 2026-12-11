@@ -110,7 +110,7 @@ def make_tools(engine, user_id: str, confirmations: Confirmations) -> dict:
     handlers = {
         name: partial(getattr(bookings, name), engine, user_id)
         for name in ("get_my_profile", "get_reservation", "search_flights",
-                     "get_flight_status", "add_numbers")
+                     "get_flight_status", "add_numbers", "add_days")
     }
     for name in WRITE_TOOLS:
         handlers[name] = guarded(name, getattr(bookings, name), engine, user_id, confirmations)
@@ -230,6 +230,16 @@ TOOLS = [
         "add_numbers",
         "Add numbers. Use it for every total you tell the customer. Use negatives to subtract.",
         {"numbers": list_of({"type": "number"}, "Numbers to add.")},
+    ),
+    function_tool(
+        "add_days",
+        "Move a date by a number of days. Use it for every new date you work out, e.g. "
+        "\"one day later\" = +1, \"two days earlier\" = -2.",
+        {
+            "start_date": text("YYYY-MM-DD."),
+            "days": {"type": "integer",
+                     "description": "Days to add: positive = later, negative = earlier."},
+        },
     ),
     function_tool(
         "transfer_to_human",

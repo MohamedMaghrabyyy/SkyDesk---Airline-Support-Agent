@@ -111,3 +111,8 @@ def test_date_moves_with_a_stopover_use_the_first_flight_of_each_part():
     new = [(("JFK", "SEA"), date(2024, 5, 20))]
     assert date_moves("SEA", old, new) == [
         {"part": "outbound", "from": date(2024, 5, 20), "to": date(2024, 5, 20), "move": "same day"}]
+
+
+def test_a_refusal_names_the_cabin():
+    with pytest.raises(ValueError, match="a basic economy booking.*Only business bookings"):
+        check_cancel(booking(cabin="basic_economy"), ["available"], "health")

@@ -642,3 +642,18 @@ LangFuse for every eval conversation (task 39 left out), and the judge cost from
 The reasoning runs answered faster (about 3.7 s median vs 7.5 s on the held-out 20). The 25/29
 run is left out of the README table (the user's choice). Next: Phase 5 (website and launch);
 next steps are listed at the top of CLAUDE.md.
+
+## 2026-12-11: Four fixes for the remaining build failures (keep only if the check run beats 26/29)
+
+From reading tasks 7, 21, 33 and 42 (each a general behaviour change, checked against policy.md):
+- **Cancel refusals name the cabin** (`rules.cancel_refused`): "Not allowed: a basic economy
+  booking, ... Only business bookings can be cancelled for any reason." Before, SkyDesk said
+  "not business" and never "basic economy" (task 7's customer only asks to upgrade if told).
+- **A card that can't pay lists the ones that can** (`bookings.methods_that_can_pay`, gift cards
+  smallest first, then credit cards); instruction: suggest the one closest to what they asked
+  and ask for a yes (task 21: "smallest gift card" had $6).
+- **"Which bookings" instruction narrowed:** list the bookings for questions about totals; when
+  asked to work out which to change or cancel, decide, explain and preview (task 42).
+- **`add_days` tool** for every new date, so code does the date math (task 33).
+116 tests pass (3 new), official answers clean. The user's rule: if the build 29 check run isn't
+better, roll all four back.

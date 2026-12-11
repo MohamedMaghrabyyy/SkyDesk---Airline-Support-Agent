@@ -328,6 +328,18 @@ def add_numbers(engine, user_id: str, numbers: list[float]) -> dict:
     return {"total": plain(total)}
 
 
+def add_days(engine, user_id: str, start_date: str, days: int) -> dict:
+    """Date math in code: the date `days` later (negative: earlier), with its weekday."""
+    try:
+        start = date.fromisoformat(start_date)
+    except ValueError:
+        raise ValueError(f"Not a date: {start_date}. Use YYYY-MM-DD.") from None
+    result = start + timedelta(days=days)
+    return {"date": result.isoformat(), "weekday": result.strftime("%A"),
+            "move": f"{abs(days)} day{'s' if abs(days) != 1 else ''} "
+                    f"{'later' if days >= 0 else 'earlier'}"}
+
+
 # ---------- helpers for the write tools ----------
 
 CABINS = ("basic_economy", "economy", "business")
@@ -400,10 +412,28 @@ def charge_for_change(connection, user_id: str, reservation_id: str, payment_id:
         raise ValueError("A certificate can't pay for changes. Use a gift card or credit card.")
     if method["source"] != "credit_card" and amount > method["balance"]:
         raise ValueError(f"{method['source'].replace('_', ' ').capitalize()} {payment_id} "
-                         f"has only ${plain(method['balance'])}.")
+                         f"has only ${plain(method['balance'])}, not enough for ${plain(amount)}. "
+                         + methods_that_can_pay(connection, user_id, amount))
     if amount != 0:
         change_balance(connection, payment_id, -amount)
         add_payment(connection, reservation_id, payment_id, amount)
+
+
+def methods_that_can_pay(connection, user_id: str, amount) -> str:
+    """The customer's gift cards (smallest balance first) and credit cards that can pay
+    `amount` for a change, so SkyDesk can offer them instead of guessing."""
+    rows = connection.execute(text("""
+        SELECT payment_id, source, balance, last_four FROM payment_methods
+        WHERE user_id = :uid AND (source = 'credit_card'
+                                  OR (source = 'gift_card' AND balance >= :amount))
+        ORDER BY source DESC, balance
+    """), {"uid": user_id, "amount": amount}).mappings().all()
+    if not rows:
+        return "No gift card or credit card in the profile can pay it."
+    names = [f"{row['payment_id']} (gift card, ${plain(row['balance'])})"
+             if row["source"] == "gift_card"
+             else f"{row['payment_id']} (credit card ending {row['last_four']})" for row in rows]
+    return "Methods that can pay it: " + ", ".join(names) + ". Ask the customer which one."
 
 
 def flight_legs(connection, flights: list[dict]) -> list[tuple[str, str]]:

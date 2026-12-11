@@ -288,3 +288,28 @@ def test_reservation_says_if_upcoming_and_what_was_paid(engine):
     flown = get_reservation(engine, "daiki_muller_1116", "9MRJD4")
     assert (upcoming["upcoming"], upcoming["total_paid"]) == (True, 296)
     assert flown["upcoming"] is False
+
+
+def test_a_card_that_cannot_pay_lists_the_ones_that_can(engine):
+    """sofia_kim_7287's smallest gift card has $6; the change costs $59 (build task 21)."""
+    flights = [{"flight_number": "HAT078", "date": "2024-05-27"},
+               {"flight_number": "HAT118", "date": "2024-05-27"},
+               {"flight_number": "HAT290", "date": "2024-05-27"},
+               {"flight_number": "HAT175", "date": "2024-05-27"}]
+    with pytest.raises(ValueError) as refused:
+        change_flights(engine, "sofia_kim_7287", "OBUT9V", cabin="economy", flights=flights,
+                       payment_id="gift_card_7480005", save=False)
+    message = str(refused.value)
+    assert "has only $6, not enough for $59" in message
+    # gift cards that cover it, smallest first, then the credit card; never a certificate
+    assert message.index("gift_card_6276644 (gift card, $113)") < message.index("credit_card_")
+    assert "gift_card_7480005 (" not in message and "certificate" not in message
+
+
+def test_add_days_does_the_date_math():
+    from skydesk.bookings import add_days
+    assert add_days(None, None, "2024-05-22", 1) == {
+        "date": "2024-05-23", "weekday": "Thursday", "move": "1 day later"}
+    assert add_days(None, None, "2024-05-01", -2)["date"] == "2024-04-29"
+    with pytest.raises(ValueError, match="Not a date"):
+        add_days(None, None, "May 22", 1)
