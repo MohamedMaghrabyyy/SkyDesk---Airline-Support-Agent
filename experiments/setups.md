@@ -17,3 +17,4 @@ One row per setup (added automatically by `evals/run.py`). Should act / should r
 | 20261211-2055 | rules in code, reasoning low, cabin first + upcoming/total_paid | 1 | 8.0/12 | 17.0/17 | 25.0/29 | 0 | 25/29 | $0.0535 | - | - | - | - | - | - | - |
 | 20261211-2344 | rules in code, reasoning low, website fixes: one question at a time, speak as the airline, airports+cities table, find_airports, find_flight_dates, price preview without payment | 1 | 8.0/12 | 17.0/17 | 25.0/29 | 0 | 25/29 | $0.0674 | - | - | - | - | - | - | - |
 | 20261212-0013 | rules in code, reasoning low, totals by kind, no repeated questions (tasks 7 and 21 left out) | 1 | 8.0/10 | 17.0/17 | 25.0/27 | 0 | 25/27 | $0.0680 | - | - | - | - | - | - | - |
+| 20261212-0047 | rules in code, reasoning low, multi-airport search, own-trip clashes, flight times, ask which clashing booking | 1 | 8.0/10 | 17.0/17 | 25.0/27 | 0 | 25/27 | $0.0528 | - | - | - | - | - | - | - |

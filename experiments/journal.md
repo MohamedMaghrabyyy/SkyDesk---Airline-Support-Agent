@@ -800,3 +800,16 @@ Fixes (general): `get_reservation` flights now include `departs_at`, `arrives_at
 them (route, date, times) and asks which to cancel or change, and only if asked to decide says
 which don't fit the plans given. Task 42 rerun alone: passed. 129 tests pass, official answers clean.
 
+## 2026-12-12: Full check run after the search, clash and flight-time fixes: 25/27
+
+Check run `data/runs/20261212-0047-code.json` (reasoning low, no DeepEval, 1 run): should act
+8/10, should refuse 17/17, all 25/27, $0.0020 per conversation; the third 25/27 in a row. Tasks
+20 and 42 (the targets) passed. The two failures passed in the previous runs:
+- **14:** balances right ($327 gift cards, $1,000 certificates), but when the fake customer said
+  "I don't know" the cancellation reason twice, SkyDesk asked again and stopped instead of
+  suggesting the obvious one ("a change of plans?"), against the no-repeated-questions rule. Seen
+  once before (the rolled-back run).
+- **33:** "move back my return by one day" was moved one day earlier (May 22 to 21) instead of
+  later (May 23), despite the "move back = later" instruction and the preview's date_changes.
+  Passed in the two runs before.
+
