@@ -447,3 +447,20 @@ That's the last run of Phase 4 (the user's choice). Left: the wrap-up summary.
 Wrote `experiments/summary.md` (kept short, by the user's choice: setups, pass-check and DeepEval
 tables, what changed things most, one-line notes). Phase 4 marked done in `CLAUDE.md` and
 `docs/design.md`. Next: Phase 5 (website and launch).
+
+## 2026-12-11: Build 30 with reasoning low (1 run)
+
+`data/runs/20261211-1851-code.json`, rules in code, reasoning low, the same code as the final
+runs. By the user's choice, so both task sets have a reasoning number. **1 run.**
+
+| | After fixes (no 2nd batch, no reasoning) | Reasoning low (2nd batch + reasoning) |
+|---|---|---|
+| all | 22/30 | 23/30 |
+| should act | 6/13 | 7/13 |
+| should refuse | 16/17 | 16/17 |
+
+DeepEval: tool 0.82, arguments 0.14, answer 0.77, task completion 0.75, faithfulness 0.96, steps
+0.74. +1 is a tie. Flipped to pass: 11, 14, 38. Flipped to fail: 23 (card-brand gap: the
+customer couldn't say which card is the Mastercard), 34 (a refuse task: return moved to May 21
+instead of later again, and the customer picked a gift card with enough money, so the change
+went through), 42. Summary updated (setups 4-6).
