@@ -73,6 +73,8 @@ Setups 9 and 10 were run without DeepEval (the user's choice).
 
 ## Notes
 
+- **Remaining failures are most likely the model and the budget.** The reading passes found no missing rule: the last failures are SkyDesk leaving out a fact, being too careful, or the fake customer answering differently between runs. SkyDesk, the fake customer and the judge all run on the same small, low-cost model to keep costs down, and most setups ran once for the same reason. A stronger model or more reasoning effort, and more runs, would likely close part of the gap.
+
 - One run is noisy (the same setup once scored 9, 9 and 12). Gaps under 3 tests are ties, so +3 is a hint, not proof.
 - Setups 1 and 2 show corrected numbers: a pass-check bug (payment order) hid 5 passes. `setups.md` keeps the numbers as recorded.
 - Fixes were tested in batches, so the gains are per batch, not per fix.

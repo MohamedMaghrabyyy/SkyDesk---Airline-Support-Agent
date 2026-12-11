@@ -57,6 +57,15 @@ weaker side. Full tables are in
 [`experiments/summary.md`](experiments/summary.md), and the story of every change is in
 [`experiments/journal.md`](experiments/journal.md).
 
+**Why the remaining tasks fail:** most likely the model and the budget, not missing rules.
+Every remaining failure was read: the rules and math are already in code, and what's left is
+SkyDesk saying too little (a missing total), being too careful (not picking bookings the
+customer asked it to work out), or the fake customer answering differently from run to run.
+SkyDesk, the fake customer and the judge all use the same small, low-cost model
+(`gpt-6-luna`) to keep the cost down, and each setup was mostly run once for the same reason.
+A stronger model (or more reasoning effort) and more runs per setup would likely close part of
+the gap; the model is one setting (`AGENT_MODEL`).
+
 ### DeepEval, cost and latency
 
 | Setup | Tasks | Tool | Args* | Answer | Done | Faithful | Steps | SkyDesk cost / chat | Judge cost / chat | Reply time (median / p90) |
