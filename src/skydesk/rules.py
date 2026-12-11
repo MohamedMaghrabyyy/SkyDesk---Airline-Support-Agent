@@ -85,12 +85,16 @@ def split_payment(total: int, methods: list[dict], limit_methods: bool = True) -
     kinds = [method["source"] for method in methods]
     if limit_methods and kinds.count("certificate") > 1 or kinds.count("credit_card") > 1 or kinds.count("gift_card") > 3:
         raise ValueError("At most 1 certificate, 1 credit card and 3 gift cards per booking.")
-    payments = []
+    if not methods:
+        raise ValueError("No payment method was chosen. Ask the customer how they want to pay.")
+    payments, price = [], total
     for method in methods:
         amount = total if method["balance"] is None else min(total, int(method["balance"]))
         if amount > 0:
             payments.append((method["payment_id"], amount))
             total -= amount
     if total > 0:
-        raise ValueError(f"These payment methods are ${total} short.")
+        raise ValueError(f"The total is ${price}, but the chosen payment methods cover only "
+                         f"${price - total}: ${total} short. Credit cards have no limit; gift "
+                         "cards and certificates only have their balance.")
     return payments

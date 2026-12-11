@@ -69,7 +69,7 @@ export default function ChatPage({ session, onLogout }) {
         return
       }
       setError(e.status ? 'Something went wrong on our side. Please send that again.' : e.message)
-      setDraft(text)  // give the message back so it can be sent again
+      setDraft((typed) => typed || text)  // give the message back, unless they typed a new one
     } finally {
       setThinking(false)
       inputRef.current?.focus()
@@ -134,7 +134,6 @@ export default function ChatPage({ session, onLogout }) {
             onKeyDown={onKeyDown}
             placeholder="Type your message…"
             rows={2}
-            disabled={thinking}
             autoFocus
             aria-label="Your message"
             data-testid="chat-input"

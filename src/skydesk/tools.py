@@ -109,7 +109,7 @@ def transfer_to_human(summary: str) -> dict:
 def make_tools(engine, user_id: str, confirmations: Confirmations) -> dict:
     handlers = {
         name: partial(getattr(bookings, name), engine, user_id)
-        for name in ("get_my_profile", "get_reservation", "search_flights",
+        for name in ("get_my_profile", "get_reservation", "find_airports", "search_flights",
                      "get_flight_status", "add_numbers")
     }
     for name in WRITE_TOOLS:
@@ -199,6 +199,14 @@ TOOLS = [
         {"reservation_id": RESERVATION_ID},
     ),
     function_tool(
+        "find_airports",
+        "Find the airports we fly to in a city or state (or by airport name), such as 'New York' "
+        "or 'Texas'. Use it whenever the customer names a place instead of an airport code. "
+        "Several airports: ask the customer which one. None: we don't fly there (we_fly_to "
+        "lists where we do).",
+        {"place": text("City, state, airport name or code, as the customer said it.")},
+    ),
+    function_tool(
         "search_flights",
         "Find bookable trips (direct and one-stop) on a date. Each option has its flights, the "
         "total travel time including the stopover, and per cabin the total price for one "
@@ -206,7 +214,8 @@ TOOLS = [
         "out by code: use them instead of comparing prices or times yourself. If the customer "
         "gave a departure time limit, pass it in departs_after / departs_before.",
         {
-            "origin": text("Airport code, such as 'JFK'."),
+            "origin": text("Airport code, such as 'JFK' (from find_airports if the customer "
+                           "named a city)."),
             "destination": text("Airport code, such as 'SEA'."),
             "date": text("YYYY-MM-DD."),
             "departs_after": {

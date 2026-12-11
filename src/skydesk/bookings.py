@@ -106,6 +106,7 @@ def my_bookings(engine, user_id: str) -> dict:
     first, then by first flight date) and their payment methods with balances.
     Read-only, and only this customer's rows, like every tool."""
     with engine.connect() as connection:
+        cities = {code: airport["city"] for code, airport in airports(connection).items()}
         ids = connection.execute(
             text("SELECT reservation_id FROM reservations WHERE user_id = :uid"),
             {"uid": user_id},
@@ -117,8 +118,8 @@ def my_bookings(engine, user_id: str) -> dict:
                 "reservation_id": reservation_id,
                 "origin": reservation["origin"],
                 "destination": reservation["destination"],
-                "origin_city": AIRPORT_CITIES.get(reservation["origin"]),
-                "destination_city": AIRPORT_CITIES.get(reservation["destination"]),
+                "origin_city": cities.get(reservation["origin"]),
+                "destination_city": cities.get(reservation["destination"]),
                 "trip_type": reservation["trip_type"],
                 "cabin": reservation["cabin"],
                 "status": reservation["status"],
@@ -219,22 +220,33 @@ def get_reservation(engine, user_id: str, reservation_id: str) -> dict:
     return plain(reservation)
 
 
-# The airports this airline flies to, with their cities, so a city name or city code
-# ("NYC") gets a clear answer instead of an empty search.
-AIRPORT_CITIES = {
-    "ATL": "Atlanta", "BOS": "Boston", "CLT": "Charlotte", "DEN": "Denver", "DFW": "Dallas",
-    "DTW": "Detroit", "EWR": "Newark (New York area)", "IAH": "Houston", "JFK": "New York",
-    "LAS": "Las Vegas", "LAX": "Los Angeles", "LGA": "New York", "MCO": "Orlando",
-    "MIA": "Miami", "MSP": "Minneapolis", "ORD": "Chicago", "PHL": "Philadelphia",
-    "PHX": "Phoenix", "SEA": "Seattle", "SFO": "San Francisco",
-}
+# ---------- airports (the airports table, sql/airports.sql) ----------
+
+def airports(connection) -> dict:
+    """code -> {code, city, state, name} for every airport we fly to."""
+    rows = connection.execute(
+        text("SELECT code, city, state, name FROM airports ORDER BY code")).mappings()
+    return {row["code"]: dict(row) for row in rows}
 
 
-def check_airport(code: str) -> None:
-    if code not in AIRPORT_CITIES:
-        listed = ", ".join(f"{airport} ({city})" for airport, city in AIRPORT_CITIES.items())
-        raise ValueError(f"No airport called {code}. Search with an airport code: {listed}. "
-                         "For a city with several airports, search each one.")
+def check_airport(connection, code: str) -> None:
+    if code not in airports(connection):
+        raise ValueError(f"We don't fly to or from {code}. Use find_airports with the city or "
+                         "state to get the airport codes we fly to.")
+
+
+def find_airports(engine, user_id: str, place: str) -> dict:
+    """The airports matching a city, state, airport name or code, such as 'New York' or 'Texas'.
+    Several matches means the customer must choose one; none means we don't fly there."""
+    wanted = place.strip().lower()
+    with engine.connect() as connection:
+        every = list(airports(connection).values())
+    found = [a for a in every
+             if wanted and (wanted == a["code"].lower()
+                            or any(wanted in a[key].lower() for key in ("city", "state", "name")))]
+    if found:
+        return {"airports": found}
+    return {"airports": [], "we_fly_to": [f"{a['city']} ({a['code']})" for a in every]}
 
 
 BOOKABLE = text("""
@@ -267,9 +279,10 @@ def search_flights(engine, user_id: str, origin: str, destination: str, date: st
     day = parse_date(date)
     earliest, latest = parse_clock(departs_after), parse_clock(departs_before)
     origin, destination = origin.upper(), destination.upper()
-    check_airport(origin)
-    check_airport(destination)
     with engine.connect() as connection:
+        check_airport(connection, origin)
+        check_airport(connection, destination)
+        known = airports(connection)
         rows = connection.execute(BOOKABLE, {
             "day": day, "next_day": day + timedelta(days=1),
             "origin": origin, "destination": destination,
@@ -305,7 +318,10 @@ def search_flights(engine, user_id: str, origin: str, destination: str, date: st
     trips = [trip for trip in trips
              if (earliest is None or trip[0]["departs_at"] >= earliest)
              and (latest is None or trip[0]["departs_at"] <= latest)]
-    return plain(compare_trips([trip_summary(trip) for trip in trips]))
+    result = compare_trips([trip_summary(trip) for trip in trips])
+    result["airports"] = {code: f"{known[code]['name']}, {known[code]['city']}"
+                          for code in (origin, destination)}
+    return plain(result)
 
 
 def trip_summary(trip: list[dict]) -> dict:
@@ -689,7 +705,10 @@ def book_flights(engine, user_id: str, origin: str, destination: str, trip_type:
                  + (INSURANCE_FEE * len(people) if insurance else 0)
                  + bags_to_pay * EXTRA_BAG_FEE)
         methods = [payment_method(connection, user_id, pid) for pid in payment_ids]
-        payments = split_payment(total, methods, limit_methods=policy_checks_on())
+        # A preview without a payment method still shows the price ("how much is it?");
+        # booking for real always needs enough payment.
+        payments = (split_payment(total, methods, limit_methods=policy_checks_on())
+                    if methods or save else [])
 
         reservation_id = new_id(
             connection, "SELECT 1 FROM reservations WHERE reservation_id = :id",
@@ -727,7 +746,8 @@ def book_flights(engine, user_id: str, origin: str, destination: str, trip_type:
                     for (n, d), p in zip(wanted, prices)],
         "total_bags": total_bags, "free_bags": bag_allowance(membership, cabin, len(people)),
         "paid_bags": bags_to_pay, "insurance": insurance,
-        "payments": [{"payment_id": pid, "amount": amount} for pid, amount in payments],
+        "payments": [{"payment_id": pid, "amount": amount} for pid, amount in payments]
+                    or "not chosen yet: ask the customer how they want to pay",
     })
 
 

@@ -673,3 +673,25 @@ By the user's rule (not better: roll back), all four fixes are reverted.
   insisted May 20, 2024 "isn't upcoming" and SkyDesk searched 2025 and 2027 (using add_days).
   These tasks pass in other runs, so this looks like run-to-run noise, but the run was worse.
 Back to the code of the 25/29 run (commit before 2d36cdd).
+
+## 2026-12-11: Fixes from trying the website (not run yet)
+
+Trying the chat as Mia (no reasoning, since the local `.env` doesn't set `AGENT_REASONING`)
+showed: an 8-question first reply; "the tool reports the available payment methods are $214
+short" (asked the price before choosing how to pay: the instructions say quote only a preview,
+and the preview needed a payment method); "the flight search doesn't recognize CAI" for Cairo.
+The awkward certificate replies came from a fresh chat with no history (new chat, refresh or
+API restart), not from the model losing context. Fixes, all by the user's choice:
+- **One question at a time** (instruction; the booking line no longer lists 8 things to ask).
+- **Speak as the airline:** never mention tools, the system, previews, errors or payment IDs.
+- **Airports and cities in the data:** new `airports` table (`sql/airports.sql`, code, city,
+  state, name; flights link to it), `find_airports` tool, and "never guess codes; several
+  airports: ask which one; none: say we don't fly there". Replaces the code-only city list.
+  Risk: in tasks where the customer only says a city, asking which airport may cost a turn.
+- **Booking preview without a payment method** shows the price; booking for real still needs
+  one. The "short" error now says the total and what the chosen methods cover.
+- **Credit cards have no balance:** instruction to assume a credit card can pay.
+- Website: the chat box keeps the cursor after sending.
+122 tests pass (6 new), official answers clean. Next: one check run of the build 29 (reasoning
+low, `--no-judge`), when the user says so.
+

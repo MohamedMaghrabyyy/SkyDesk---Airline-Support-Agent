@@ -572,7 +572,8 @@ How to work
   transfer_to_human, then say exactly: YOU ARE BEING TRANSFERRED TO A HUMAN AGENT. PLEASE HOLD ON.
 
 Booking
-- Ask for trip type, cities, dates, cabin, passengers, bags, insurance and how they want to pay.
+- Find out, one question at a time: trip type, cities, dates, cabin, passengers, bags,
+  insurance and how they want to pay.
 - At most 5 passengers. Everyone flies the same flights in the same cabin.
 - Insurance is $30 per passenger. It gives a full refund if they cancel for health or weather.
 - Free bags per passenger: regular 0, silver 1, gold 2, plus 1 in economy or 2 in business.
@@ -1042,6 +1043,7 @@ docker compose up -d
 
 ```bash
 docker compose exec -T db psql -U skydesk -d airline < sql/schema.sql
+docker compose exec -T db psql -U skydesk -d airline < sql/airports.sql
 docker compose exec db psql -U skydesk -d airline -c "\dt"
 ```
 

@@ -259,9 +259,35 @@ def test_change_preview_says_which_way_each_date_moves(engine):
     ]
 
 
-def test_search_with_a_city_code_names_the_airports(engine):
-    with pytest.raises(ValueError, match=r"No airport called NYC.*JFK \(New York\)"):
+def test_search_with_a_city_code_points_to_find_airports(engine):
+    with pytest.raises(ValueError, match=r"We don't fly to or from NYC.*find_airports"):
         search_flights(engine, "mia_li_3668", "NYC", "SEA", "2024-05-20")
+
+
+def test_find_airports_by_city_state_or_nothing(engine):
+    from skydesk.bookings import find_airports
+    codes = lambda place: [a["code"] for a in find_airports(engine, "mia_li_3668", place)["airports"]]
+    assert codes("new york") == ["EWR", "JFK", "LGA"]  # several: SkyDesk asks which one
+    assert codes("Texas") == ["DFW", "IAH"]
+    assert codes("sfo") == ["SFO"]
+    cairo = find_airports(engine, "mia_li_3668", "Cairo")
+    assert cairo["airports"] == [] and "Seattle (SEA)" in cairo["we_fly_to"]
+
+
+def test_search_names_the_airports(engine):
+    result = search_flights(engine, "mia_li_3668", "JFK", "SEA", "2024-05-20")
+    assert result["airports"]["JFK"] == "John F. Kennedy International, New York"
+
+
+def test_booking_preview_without_payment_shows_the_price(engine):
+    args = dict(origin="JFK", destination="SEA", trip_type="one_way", cabin="economy",
+                flights=[{"flight_number": "HAT069", "date": "2024-05-20"}],
+                passengers=[{"first_name": "Mia", "last_name": "Li", "dob": "1990-04-05"}],
+                payment_ids=[], total_bags=0, insurance=False)
+    preview = book_flights(engine, "mia_li_3668", **args, save=False)
+    assert preview["total"] > 0 and preview["payments"].startswith("not chosen yet")
+    with pytest.raises(ValueError, match="No payment method was chosen"):
+        book_flights(engine, "mia_li_3668", **args)  # booking for real still needs one
 
 
 def test_profile_shows_the_card_brand(engine):
