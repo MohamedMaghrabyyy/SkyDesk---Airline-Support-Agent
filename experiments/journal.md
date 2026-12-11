@@ -564,3 +564,25 @@ From the payment-method check run (build tasks only):
 | Several bookings (instruction) | For a question about several bookings, list each one counted (ID, dates, amount) and ask whether those are the ones meant. | 7 |
 
 113 tests pass, `evals/official.py` clean, `evals/score.py` ok. No eval run yet.
+
+## 2026-12-11: Skills: step-by-step playbooks, enforced by code (option B)
+
+The user wanted one clear, detailed skill per kind of "should act" task, followed strictly.
+Option B (load on demand), made strict by code:
+
+- `src/skydesk/skills.py`: six skills (book, change_flights incl. cabin and dates, add_bags,
+  change_passengers, cancel, compensation), each 5-7 numbered steps naming the exact tools and
+  result fields, in policy order (e.g. cabin before bags, finish before transferring).
+- New read-only tool `get_skill(name)`; the guard remembers loaded skills per chat
+  (`Confirmations.skills`).
+- Every write tool refuses until its skill is loaded (`SKILL_FOR`): "Read the steps first:
+  call get_skill with ...". So no preview or change can happen without the steps.
+- Instruction: load the skill as soon as the task is known, before asking questions for it.
+  The rules stay in INSTRUCTIONS; skills give the order and what to tell the customer.
+
+Why B over A (skills always in the prompt): the user's choice; the code check removes B's risk
+of skipping the skill for anything that changes data. Steps before the first preview still
+depend on loading early. Tool names stay ours (not tau2's): our tools differ in arguments and
+behaviour, `evals/official.py` maps the official names, and the pass check compares databases.
+
+117 tests pass (4 new), `evals/official.py` clean. Check run: the 29 build tasks, reasoning low.
