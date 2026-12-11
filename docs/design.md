@@ -1668,6 +1668,8 @@ Change one thing, then run all 30 again, because fixing one can break another. D
 
 **Phase 4 is done when** you have a baseline, a better score, both experiment notes, and the final result on the 20.
 
+**As decided (2026-12-11):** after Experiment 1 (30 x 3 per setup), the fixes were made in one batch with no eval run per fix, and each remaining setup is run once: the 30 after the fixes, then the final 20, reported as single runs. Experiment 2 is on hold (maybe one run without `analysis`). The story and every decision are in `experiments/journal.md`.
+
 ---
 
 ### Phase 5: Website and launch

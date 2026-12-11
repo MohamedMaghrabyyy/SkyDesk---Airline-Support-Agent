@@ -291,3 +291,16 @@ HAT136/HAT039, the official answer for task 20. In the schema both are required 
 
 Experiment 2 (with vs without `analysis`): on hold. The user may do one run without
 `analysis` and leave it at that; to be asked again later.
+
+## 2026-12-11: End of day: the plan for the rest of Phase 4
+
+Agreed with the user, no runs until they say so:
+
+1. Run all 30 once with every fix in (`--rules code --note "after fixes"`), reported as 1 run.
+2. Free reading pass on its failures; fix only what is clearly broken.
+3. Experiment 2 on hold: maybe one run without `analysis` (ask the user).
+4. The final 20 once (`--final`), no fixes afterwards, reported as 1 run.
+5. Wrap up: the evaluation summary markdown, Phase 4 marked done.
+
+For the user: delete the old attempts in LangFuse under `skydesk-build-30` (smoke test, stopped
+runs, lost baseline, the stopped fix-A quick check).
