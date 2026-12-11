@@ -392,3 +392,24 @@ conversation. Built as a switch: `AGENT_REASONING` (none = Chat Completions as b
 low/medium/high = Responses API), set by `run.py --reasoning`. The saved history stays in Chat
 Completions format, so memory, DeepEval and transcripts are unchanged; `store=False`, the
 reasoning is passed back encrypted within a turn. 3 new tests with a fake client; 104 pass.
+
+## 2026-12-11: Smoke test: reasoning low vs medium (build tasks 14 and 42)
+
+Plumbing works: the Responses API path ran end to end, LangFuse recorded the cost. Rows removed
+from `results.md` (plumbing tests); files in `data/runs/discarded/`.
+
+| | No reasoning (after-fixes run) | Low | Medium |
+|---|---|---|---|
+| Task 14 | fail | fail | fail |
+| Task 42 | fail | pass | pass |
+| SkyDesk cost per conversation | $0.0020 | $0.0033 | $0.0045 |
+| Time for both tasks | | 114 s | 151 s |
+
+Two tasks can't rank low vs medium. Medium got task 14's money right (one certificate, $1,786
+on the card) where low didn't get that far. Decision: **medium**; the gap is pennies and ~30%
+more time, and there is only one run.
+
+Found a data gap: task 14 failed both times because nobody could tell which card is the
+Mastercard. `benchmark/db.json` has a `brand` per credit card, but our `payment_methods` table
+dropped it, so `get_my_profile` only shows the last four digits (in the after-fixes run SkyDesk
+even called both cards Mastercard). Build tasks that name a brand: 14 and 23.
