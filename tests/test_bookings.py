@@ -138,3 +138,24 @@ def test_cancel_rule_is_hidden_when_policy_checks_are_off(engine, monkeypatch):
     booking = get_reservation(engine, "sophia_martin_4574", "FDZ0T5")
     assert "cancellation" not in booking
     assert "free_bags" in booking  # bag math is not a policy check
+
+
+def test_flight_dates_for_a_range(engine):
+    from skydesk.bookings import find_flight_dates
+    result = find_flight_dates(engine, MIA, "JFK", "SEA", "2024-05-16", "2024-05-30")
+    days = {d["date"]: d for d in result["dates_with_flights"]}
+    assert "2024-05-20" in days and days["2024-05-20"]["cheapest_price_per_cabin"]
+    assert result["schedule_ends"] == "2024-05-30"
+
+
+def test_flight_dates_after_the_schedule_ends(engine):
+    from skydesk.bookings import find_flight_dates
+    june = find_flight_dates(engine, MIA, "PHL", "IAH", "2024-06-01", "2024-06-30")
+    assert june["dates_with_flights"] == [] and june["schedule_ends"] == "2024-05-30"
+
+
+def test_flight_dates_skip_the_past_and_default_to_30_days(engine):
+    from skydesk.bookings import find_flight_dates
+    result = find_flight_dates(engine, MIA, "JFK", "SEA", "2024-05-01")
+    assert result["searched"] == {"from": "2024-05-15", "to": "2024-06-13"}
+    assert all(d["date"] >= "2024-05-15" for d in result["dates_with_flights"])

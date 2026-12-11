@@ -695,3 +695,16 @@ API restart), not from the model losing context. Fixes, all by the user's choice
 122 tests pass (6 new), official answers clean. Next: one check run of the build 29 (reasoning
 low, `--no-judge`), when the user says so.
 
+## 2026-12-11: Dates in plain words and a date-range search (not run yet)
+
+From the website: SkyDesk asked for dates as YYYY-MM-DD, and for "what dates are available
+from Philly to Texas in June" it kept asking for one day. Fixes (the user's choice):
+- **Instruction:** ask dates in plain words and write them the way people do; the tool format
+  is SkyDesk's job.
+- **`find_flight_dates` tool:** days with trips in a range (cheapest price per cabin each day)
+  and `schedule_ends`. The data only has flights May 1-30, 2024, so June correctly finds none.
+- Website: tables in replies are shown as tables.
+Tried once with the real model (reasoning low): it asked which Texas airport, said June has no
+flights and the schedule ends May 30, listed the May days with prices, then asked one booking
+question at a time. 125 tests pass (3 new).
+

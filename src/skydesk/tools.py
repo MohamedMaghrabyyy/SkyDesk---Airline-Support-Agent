@@ -110,6 +110,7 @@ def make_tools(engine, user_id: str, confirmations: Confirmations) -> dict:
     handlers = {
         name: partial(getattr(bookings, name), engine, user_id)
         for name in ("get_my_profile", "get_reservation", "find_airports", "search_flights",
+                     "find_flight_dates",
                      "get_flight_status", "add_numbers")
     }
     for name in WRITE_TOOLS:
@@ -227,6 +228,23 @@ TOOLS = [
                 "type": ["string", "null"],
                 "description": "Only trips leaving at or before this time, HH:MM 24-hour. null if "
                                "the customer gave no limit.",
+            },
+        },
+    ),
+    function_tool(
+        "find_flight_dates",
+        "Find which days in a date range have bookable trips between two airports, with the "
+        "cheapest price per cabin each day. Use it when the customer asks what dates are "
+        "available, gives a month or a range, or has no fixed day. schedule_ends is the last day "
+        "with any flights.",
+        {
+            "origin": text("Airport code, such as 'PHL'."),
+            "destination": text("Airport code, such as 'IAH'."),
+            "from_date": text("First day, YYYY-MM-DD (for 'June', the 1st)."),
+            "to_date": {
+                "type": ["string", "null"],
+                "description": "Last day, YYYY-MM-DD (for 'June', the 30th). null: the next 30 "
+                               "days. At most two months.",
             },
         },
     ),

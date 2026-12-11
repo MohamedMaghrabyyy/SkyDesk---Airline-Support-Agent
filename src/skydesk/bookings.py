@@ -377,6 +377,38 @@ def compare_trips(trips: list[dict]) -> dict:
     }
 
 
+def find_flight_dates(engine, user_id: str, origin: str, destination: str, from_date: str,
+                      to_date: str | None = None) -> dict:
+    """Which days in a range have bookable trips (direct or one stop), with the cheapest price
+    per cabin on each day: for "what dates are available in June?". No to_date: 30 days.
+    schedule_ends is the last day with any flights, so SkyDesk can say when the schedule stops."""
+    start = max(parse_date(from_date), NOW.date())  # past days can't be booked
+    end = parse_date(to_date) if to_date else start + timedelta(days=29)
+    if end < start:
+        raise ValueError("The end date is before the start date (or both are in the past).")
+    if (end - start).days > 61:
+        raise ValueError("Search at most two months at a time.")
+    with engine.connect() as connection:
+        schedule_ends = connection.execute(text("SELECT max(date) FROM flight_dates")).scalar()
+    days = []
+    day = start
+    while day <= min(end, schedule_ends):
+        found = search_flights(engine, user_id, origin, destination, day.isoformat())
+        if found["options"]:
+            by_number = {option["option"]: option for option in found["options"]}
+            days.append({
+                "date": day,
+                "options": len(found["options"]),
+                "cheapest_price_per_cabin": {
+                    cabin: by_number[number]["cabins"][cabin]["total_price"]
+                    for cabin, number in found["cheapest_option_per_cabin"].items()},
+            })
+        day += timedelta(days=1)
+    return plain({"origin": origin.upper(), "destination": destination.upper(),
+                  "searched": {"from": start, "to": end}, "dates_with_flights": days,
+                  "schedule_ends": schedule_ends})
+
+
 def get_flight_status(engine, user_id: str, flight_number: str, date: str) -> dict:
     with engine.connect() as connection:
         status = connection.execute(
