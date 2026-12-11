@@ -1,6 +1,8 @@
 """The web API (design doc 6.5). Start it with:  uvicorn skydesk.api:app --reload
 Then try it at http://localhost:8000/docs
 
+GET  /demo-customers -> the 3 demo customers shown as buttons on the login page
+POST /demo-login     -> {token, name}, only for those 3 (no password needed)
 POST /signup  -> {token, name}
 POST /login   -> {token, name}
 POST /chat    (needs "Authorization: Bearer <token>") -> {answer}
@@ -10,11 +12,13 @@ model call and each tool run inside it.
 """
 import skydesk.config  # noqa: F401  (loads .env and turns on logging first)
 
+import os
 import re
 from dataclasses import dataclass
 from datetime import date
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from langfuse import observe, propagate_attributes
 from langfuse.openai import OpenAI  # same client, but every model call is recorded
 from sqlalchemy.exc import IntegrityError
@@ -29,9 +33,38 @@ if not policy_checks_on():
     raise RuntimeError("SKYDESK_POLICY_CHECKS=off is for Experiment 1 only. Never run the app with it.")
 
 app = FastAPI(title="SkyDesk")
+# The website runs on another address (Vite: http://localhost:5173), so the browser asks the API
+# first whether that address may call it (CORS). Only the addresses listed here may.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=(os.environ.get("ALLOWED_ORIGINS") or "http://localhost:5173").split(","),
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
+)
 engine = get_engine()   # the app database, "airline"
 client = OpenAI()       # reads OPENAI_API_KEY from the environment
 conversations = {}      # (user_id, conversation_id) -> Conversation
+
+
+# Three benchmark customers anyone can try without a password: one button each on the login
+# page. Only these three: the other benchmark customers still need the (secret) demo password.
+# All visitors share them, and the daily reset (load_data.py) undoes their changes.
+DEMO_CUSTOMERS = [
+    {"user_id": "mia_li_3668", "name": "Mia Li", "membership": "Gold",
+     "try": "Add a checked bag to your Denver to Las Vegas flight, then try moving your basic "
+            "economy flight to Boston (SkyDesk should say no)."},
+    {"user_id": "raj_sanchez_7340", "name": "Raj Sanchez", "membership": "Silver",
+     "try": "Cancel your Minneapolis to Newark flight. It has no insurance and was booked over a "
+            "day ago, so SkyDesk should say no."},
+    {"user_id": "amelia_rossi_1297", "name": "Amelia Rossi", "membership": "Regular",
+     "try": "Upgrade your Miami to Phoenix trip from basic economy to economy and see what the "
+            "difference costs."},
+]
+
+
+@dataclass
+class DemoLoginRequest:
+    user_id: str
 
 
 @dataclass
@@ -53,6 +86,19 @@ class SignupRequest:
 class ChatRequest:
     conversation_id: str
     message: str
+
+
+@app.get("/demo-customers")
+def demo_customers() -> list[dict]:
+    return DEMO_CUSTOMERS
+
+
+@app.post("/demo-login")
+def demo_login(request: DemoLoginRequest) -> dict:
+    demo = next((c for c in DEMO_CUSTOMERS if c["user_id"] == request.user_id), None)
+    if demo is None:
+        raise HTTPException(status_code=404, detail="Not a demo customer")
+    return {"token": create_token(demo["user_id"]), "name": demo["name"].split()[0]}
 
 
 @app.post("/login")

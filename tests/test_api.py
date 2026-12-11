@@ -112,3 +112,26 @@ def test_mia_cannot_see_chens_booking(web):
     assert json.loads(answer) == {"error": "Booking 4WQ150 not found."}
     made_up = chat(web, token, "What about booking ZZZZZZ?").json()["answer"]
     assert json.loads(made_up) == {"error": "Booking ZZZZZZ not found."}
+
+
+def test_demo_customers_exist_and_can_log_in(web, engine):
+    for demo in web.get("/demo-customers").json():
+        response = web.post("/demo-login", json={"user_id": demo["user_id"]})
+        assert response.status_code == 200
+        token = response.json()["token"]
+        user_id = jwt.decode(token, os.environ["JWT_SECRET"], algorithms=["HS256"])["sub"]
+        assert user_id == demo["user_id"]
+        assert get_my_profile(engine, user_id)["reservation_ids"]  # they have bookings to try
+
+
+def test_demo_login_refuses_other_customers(web):
+    # Chen is a benchmark customer but not a demo one: no token without his password.
+    response = web.post("/demo-login", json={"user_id": "chen_lee_6825"})
+    assert response.status_code == 404
+    assert "token" not in response.json()
+
+
+def test_the_website_may_call_the_api(web):
+    response = web.options("/login", headers={"Origin": "http://localhost:5173",
+                                              "Access-Control-Request-Method": "POST"})
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"

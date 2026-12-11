@@ -1000,7 +1000,7 @@ DATABASE_URL=postgresql+psycopg://skydesk:PASSWORD@127.0.0.1:5432/airline
 ```
 
 - `JWT_SECRET`: run `python -c "import secrets; print(secrets.token_hex(32))"` and paste the result.
-- `DEMO_PASSWORD`: anything, but not one you use elsewhere. It'll be visible on the public demo.
+- `DEMO_PASSWORD`: anything, but not one you use elsewhere. It stays secret: the public demo's customer buttons use `POST /demo-login`, which works only for the 3 demo customers (Phase 5 Step 1).
 - `POSTGRES_PASSWORD`: letters and numbers only. Put the same one in place of `PASSWORD` in `DATABASE_URL`.
 
 Make a copy called `.env.example` with the secret values left empty. That one goes on GitHub.
@@ -1681,7 +1681,7 @@ Change one thing, then run all 30 again, because fixing one can break another. D
 
 **Goal:** a link you can send someone.
 
-**Step 1. Build the login and sign-up pages.** Create the app with `npm create vite@latest frontend -- --template react`. Show 3 demo customers as buttons, with a line on what to try for each, and a sign-up form for everyone else. Next to the form, say "Demo only: use a made-up email and password. Accounts are deleted every day." Save the token in `sessionStorage`.
+**Step 1. Build the login and sign-up pages.** Create the app with `npm create vite@latest frontend -- --template react`. Show 3 demo customers as buttons, with a line on what to try for each, and a sign-up form for everyone else. **As built:** a button logs in through `POST /demo-login` (`DEMO_CUSTOMERS` in `api.py`, also served by `GET /demo-customers`), which gives a token only for those 3, with no password. Putting `DEMO_PASSWORD` in the page instead would let anyone log in as any of the 500 benchmark customers. Add `CORSMiddleware` now (allowed addresses from `ALLOWED_ORIGINS`), since the login page already calls the API. Next to the form, say "Demo only: use a made-up email and password. Accounts are deleted every day." Save the token in `sessionStorage`.
 
 **Step 2. Build the chat page.** Messages, an input, a "thinking..." state and an error state. Send the token as `Authorization: Bearer <token>`, and go back to login on a 401. Create the `conversation_id` with `crypto.randomUUID()`.
 
