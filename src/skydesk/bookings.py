@@ -282,7 +282,6 @@ def search_flights(engine, user_id: str, origin: str, destination: str, date: st
     with engine.connect() as connection:
         check_airport(connection, origin)
         check_airport(connection, destination)
-        known = airports(connection)
         rows = connection.execute(BOOKABLE, {
             "day": day, "next_day": day + timedelta(days=1),
             "origin": origin, "destination": destination,
@@ -318,10 +317,7 @@ def search_flights(engine, user_id: str, origin: str, destination: str, date: st
     trips = [trip for trip in trips
              if (earliest is None or trip[0]["departs_at"] >= earliest)
              and (latest is None or trip[0]["departs_at"] <= latest)]
-    result = compare_trips([trip_summary(trip) for trip in trips])
-    result["airports"] = {code: f"{known[code]['name']}, {known[code]['city']}"
-                          for code in (origin, destination)}
-    return plain(result)
+    return plain(compare_trips([trip_summary(trip) for trip in trips]))
 
 
 def trip_summary(trip: list[dict]) -> dict:

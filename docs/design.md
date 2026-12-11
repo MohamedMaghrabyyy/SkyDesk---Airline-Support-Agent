@@ -156,10 +156,19 @@ CREATE TABLE payment_methods (
     CHECK ((source = 'credit_card') = (balance IS NULL))
 );
 
+-- Every airport we fly to, with its city (tau2-bench has only codes; load_data.py fills this
+-- from scripts/airports.json). Flights and bookings can only use airports listed here.
+CREATE TABLE airports (
+    code  TEXT PRIMARY KEY,
+    city  TEXT NOT NULL,  -- the city people say: EWR (in Newark, NJ) serves New York
+    state TEXT NOT NULL,
+    name  TEXT NOT NULL
+);
+
 CREATE TABLE flights (
     flight_number TEXT PRIMARY KEY,
-    origin        TEXT NOT NULL,
-    destination   TEXT NOT NULL,
+    origin        TEXT NOT NULL REFERENCES airports (code),
+    destination   TEXT NOT NULL REFERENCES airports (code),
     departs_at    TIME NOT NULL,
     arrives_at    TIME NOT NULL,
     arrives_next_day BOOLEAN NOT NULL
@@ -187,8 +196,8 @@ CREATE TABLE seats (
 CREATE TABLE reservations (
     reservation_id TEXT PRIMARY KEY,
     user_id        TEXT NOT NULL REFERENCES users (user_id),
-    origin         TEXT NOT NULL,
-    destination    TEXT NOT NULL,
+    origin         TEXT NOT NULL REFERENCES airports (code),
+    destination    TEXT NOT NULL REFERENCES airports (code),
     trip_type      TEXT NOT NULL CHECK (trip_type IN ('one_way', 'round_trip')),
     cabin          TEXT NOT NULL CHECK (cabin IN ('basic_economy', 'economy', 'business')),
     insurance      BOOLEAN NOT NULL,
@@ -1043,7 +1052,6 @@ docker compose up -d
 
 ```bash
 docker compose exec -T db psql -U skydesk -d airline < sql/schema.sql
-docker compose exec -T db psql -U skydesk -d airline < sql/airports.sql
 docker compose exec db psql -U skydesk -d airline -c "\dt"
 ```
 

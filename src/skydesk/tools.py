@@ -106,6 +106,30 @@ def transfer_to_human(summary: str) -> dict:
     return {"transferred": True, "summary": summary}
 
 
+def add_cities(value, cities: dict):
+    """Put the city (from the airports table) next to every airport code in a tool result:
+    {"origin": "JFK"} -> {"origin": "JFK", "origin_city": "New York"}. Then SkyDesk reads the
+    city instead of knowing it from its training."""
+    if isinstance(value, list):
+        return [add_cities(item, cities) for item in value]
+    if not isinstance(value, dict):
+        return value
+    result = {}
+    for key, item in value.items():
+        result[key] = add_cities(item, cities)
+        if key in ("origin", "destination") and item in cities:
+            result[f"{key}_city"] = cities[item]
+    return result
+
+
+def with_cities(handler, engine):
+    def wrapped(**arguments):
+        with engine.connect() as connection:
+            cities = {code: a["city"] for code, a in bookings.airports(connection).items()}
+        return add_cities(handler(**arguments), cities)
+    return wrapped
+
+
 def make_tools(engine, user_id: str, confirmations: Confirmations) -> dict:
     handlers = {
         name: partial(getattr(bookings, name), engine, user_id)
@@ -115,6 +139,7 @@ def make_tools(engine, user_id: str, confirmations: Confirmations) -> dict:
     }
     for name in WRITE_TOOLS:
         handlers[name] = guarded(name, getattr(bookings, name), engine, user_id, confirmations)
+    handlers = {name: with_cities(handler, engine) for name, handler in handlers.items()}
     handlers["transfer_to_human"] = transfer_to_human
     return handlers
 

@@ -125,7 +125,6 @@ cp .env.example .env
 # 3. Database: start Postgres, create the tables, load the airline data
 docker compose up -d
 docker compose exec -T db psql -U <POSTGRES_USER> -d airline < sql/schema.sql
-docker compose exec -T db psql -U <POSTGRES_USER> -d airline < sql/airports.sql
 python scripts/load_data.py            # safe to rerun
 docker compose exec db createdb -U <POSTGRES_USER> -T airline airline_clean   # snapshot for tests and evals
 

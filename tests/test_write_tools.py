@@ -274,9 +274,17 @@ def test_find_airports_by_city_state_or_nothing(engine):
     assert cairo["airports"] == [] and "Seattle (SEA)" in cairo["we_fly_to"]
 
 
-def test_search_names_the_airports(engine):
-    result = search_flights(engine, "mia_li_3668", "JFK", "SEA", "2024-05-20")
-    assert result["airports"]["JFK"] == "John F. Kennedy International, New York"
+def test_every_airport_in_a_tool_result_comes_with_its_city(engine):
+    from skydesk.tools import Confirmations, make_tools
+    tools = make_tools(engine, "mia_li_3668", Confirmations())
+    booking = tools["get_reservation"](reservation_id="NO6JO3")
+    assert booking["origin_city"] == "New York" and booking["destination_city"] == "Dallas"
+    stop = booking["flights"][0]  # JFK -> SEA, the stopover
+    assert stop["destination"] == "SEA" and stop["destination_city"] == "Seattle"
+    search = tools["search_flights"](origin="JFK", destination="SEA", date="2024-05-20",
+                                     departs_after=None, departs_before=None)
+    flight = search["options"][0]["flights"][0]
+    assert flight["origin_city"] == "New York"
 
 
 def test_booking_preview_without_payment_shows_the_price(engine):

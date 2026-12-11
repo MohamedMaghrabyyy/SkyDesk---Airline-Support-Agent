@@ -1,6 +1,8 @@
-"""Load benchmark/db.json into Postgres.
+"""Load benchmark/db.json (and our scripts/airports.json) into Postgres.
 
-Empties all 9 tables first, so it's safe to run again for a clean start.
+Empties all 10 tables first, so it's safe to run again for a clean start.
+The benchmark has only airport codes, so the cities come from scripts/airports.json. A flight
+or booking at an airport missing there stops the load: add the airport with its city first.
 Run: python scripts/load_data.py
 """
 import skydesk.config  # noqa: F401  (loads .env first)
@@ -13,13 +15,28 @@ from argon2 import PasswordHasher
 from sqlalchemy import create_engine, text
 
 DB_JSON = Path(__file__).resolve().parent.parent / "benchmark" / "db.json"
+AIRPORTS_JSON = Path(__file__).resolve().parent / "airports.json"
 
 
-def build_rows(db: dict, password_hash: str) -> dict[str, list[dict]]:
+def check_airports(db: dict, airports: list[dict]) -> None:
+    """Every airport used by a flight or booking must have a city, so SkyDesk never guesses."""
+    known = {airport["code"] for airport in airports}
+    used = {item[key] for table in ("flights", "reservations") for item in db[table].values()
+            for key in ("origin", "destination")}
+    missing = sorted(used - known)
+    if missing:
+        raise SystemExit(f"No city for airport(s) {', '.join(missing)}: add them to "
+                         f"{AIRPORTS_JSON.name} (code, city, state, name), then load again.")
+
+
+def build_rows(db: dict, password_hash: str, airports: list[dict]) -> dict[str, list[dict]]:
+    check_airports(db, airports)
     rows = {name: [] for name in [
-        "users", "payment_methods", "flights", "flight_dates", "seats",
+        "airports", "users", "payment_methods", "flights", "flight_dates", "seats",
         "reservations", "reservation_flights", "passengers", "payments",
     ]}
+    rows["airports"] = [{key: airport[key] for key in ("code", "city", "state", "name")}
+                        for airport in airports]
     for user in db["users"].values():
         rows["users"].append({
             "user_id": user["user_id"],
@@ -102,7 +119,8 @@ def main() -> None:
     db = json.loads(DB_JSON.read_text(encoding="utf-8"))
     # Every demo customer gets the same password. Hashing is slow on purpose, so do it once.
     password_hash = PasswordHasher().hash(os.environ["DEMO_PASSWORD"])
-    rows = build_rows(db, password_hash)
+    airports = json.loads(AIRPORTS_JSON.read_text(encoding="utf-8"))
+    rows = build_rows(db, password_hash, airports)
     engine = create_engine(os.environ["DATABASE_URL"])
     load(engine, rows)
     with engine.connect() as connection:

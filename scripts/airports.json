@@ -1,0 +1,122 @@
+[
+  {
+    "code": "ATL",
+    "city": "Atlanta",
+    "state": "Georgia",
+    "name": "Hartsfield-Jackson Atlanta International"
+  },
+  {
+    "code": "BOS",
+    "city": "Boston",
+    "state": "Massachusetts",
+    "name": "Logan International"
+  },
+  {
+    "code": "CLT",
+    "city": "Charlotte",
+    "state": "North Carolina",
+    "name": "Charlotte Douglas International"
+  },
+  {
+    "code": "DEN",
+    "city": "Denver",
+    "state": "Colorado",
+    "name": "Denver International"
+  },
+  {
+    "code": "DFW",
+    "city": "Dallas",
+    "state": "Texas",
+    "name": "Dallas/Fort Worth International"
+  },
+  {
+    "code": "DTW",
+    "city": "Detroit",
+    "state": "Michigan",
+    "name": "Detroit Metropolitan Wayne County"
+  },
+  {
+    "code": "EWR",
+    "city": "New York",
+    "state": "New Jersey",
+    "name": "Newark Liberty International (in Newark, NJ)"
+  },
+  {
+    "code": "IAH",
+    "city": "Houston",
+    "state": "Texas",
+    "name": "George Bush Intercontinental"
+  },
+  {
+    "code": "JFK",
+    "city": "New York",
+    "state": "New York",
+    "name": "John F. Kennedy International"
+  },
+  {
+    "code": "LAS",
+    "city": "Las Vegas",
+    "state": "Nevada",
+    "name": "Harry Reid International"
+  },
+  {
+    "code": "LAX",
+    "city": "Los Angeles",
+    "state": "California",
+    "name": "Los Angeles International"
+  },
+  {
+    "code": "LGA",
+    "city": "New York",
+    "state": "New York",
+    "name": "LaGuardia"
+  },
+  {
+    "code": "MCO",
+    "city": "Orlando",
+    "state": "Florida",
+    "name": "Orlando International"
+  },
+  {
+    "code": "MIA",
+    "city": "Miami",
+    "state": "Florida",
+    "name": "Miami International"
+  },
+  {
+    "code": "MSP",
+    "city": "Minneapolis",
+    "state": "Minnesota",
+    "name": "Minneapolis-Saint Paul International"
+  },
+  {
+    "code": "ORD",
+    "city": "Chicago",
+    "state": "Illinois",
+    "name": "O'Hare International"
+  },
+  {
+    "code": "PHL",
+    "city": "Philadelphia",
+    "state": "Pennsylvania",
+    "name": "Philadelphia International"
+  },
+  {
+    "code": "PHX",
+    "city": "Phoenix",
+    "state": "Arizona",
+    "name": "Phoenix Sky Harbor International"
+  },
+  {
+    "code": "SEA",
+    "city": "Seattle",
+    "state": "Washington",
+    "name": "Seattle-Tacoma International"
+  },
+  {
+    "code": "SFO",
+    "city": "San Francisco",
+    "state": "California",
+    "name": "San Francisco International"
+  }
+]

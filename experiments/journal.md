@@ -708,3 +708,16 @@ Tried once with the real model (reasoning low): it asked which Texas airport, sa
 flights and the schedule ends May 30, listed the May days with prices, then asked one booking
 question at a time. 125 tests pass (3 new).
 
+## 2026-12-11: Cities are data now, loaded with the dataset (not run yet)
+
+The user's point: tau2-bench has only airport codes, so SkyDesk named cities from its training,
+not from the data (get_reservation and search results had codes only). Now:
+- `airports` (code, city, state, name) is part of `sql/schema.sql`; flights and bookings link to
+  it. `load_data.py` fills it from our `scripts/airports.json` and stops if any flight or
+  booking uses an airport without a city, so a future airport must come with its city.
+- Every tool result gets the city next to each airport code (`origin_city`,
+  `destination_city`, also for stopovers), added in one place (`make_tools`).
+- The databases were rebuilt from `benchmark/db.json` (`airline`, then `airline_clean` copied
+  from it); visitors' sign-ups and changes are gone, like the daily reset.
+127 tests pass (2 new for the loader), official answers clean.
+
