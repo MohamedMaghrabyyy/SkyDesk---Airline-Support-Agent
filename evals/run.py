@@ -339,6 +339,9 @@ def main() -> None:
     parser.add_argument("--runs", type=int, help="default: 1")
     parser.add_argument("--rules", choices=["code", "prompt"],
                         help="default: code. prompt = Experiment 1 baseline, policy checks off in the tools")
+    parser.add_argument("--reasoning", choices=["none", "low", "medium", "high"],
+                        help="default: none (Chat Completions). Else the Responses API with "
+                             "real reasoning at that effort (AGENT_REASONING)")
     parser.add_argument("--note", help="what's different in this setup, for results.md")
     parser.add_argument("--show", action="store_true", help="print each conversation")
     parser.add_argument("--no-judge", action="store_true", help="skip DeepEval")
@@ -349,6 +352,7 @@ def main() -> None:
     if args.resume:
         given = [name for name, value in (("task IDs", args.task_ids), ("--runs", args.runs),
                                           ("--rules", args.rules), ("--note", args.note),
+                                          ("--reasoning", args.reasoning),
                                           ("--final", args.final)) if value]
         if given:
             raise SystemExit(f"--resume takes the setup from the saved file; leave out {', '.join(given)}.")
@@ -364,8 +368,11 @@ def main() -> None:
                                  f"{state[key.lower()]}; change .env back to resume it.")
         args.task_ids, args.runs, args.rules = state["task_ids"], state["runs"], state["rules"]
         args.note, args.final = state["note"], state["final"]
+        args.reasoning = state.get("reasoning", "none")  # runs saved before the switch had none
     else:
         args.runs, args.rules, args.note = args.runs or 1, args.rules or "code", args.note or ""
+        args.reasoning = args.reasoning or "none"
+    os.environ["AGENT_REASONING"] = args.reasoning  # read by agent.run_agent at call time
 
     allowed = allowed_ids(args.final)
     task_ids = args.task_ids or allowed
@@ -381,7 +388,9 @@ def main() -> None:
     with engine.connect() as connection:
         user_ids = list(connection.execute(text("SELECT user_id FROM users")).scalars())
 
-    setup = f"rules in {args.rules}" + (f", {args.note}" if args.note else "")
+    setup = (f"rules in {args.rules}"
+             + (f", reasoning {args.reasoning}" if args.reasoning != "none" else "")
+             + (f", {args.note}" if args.note else ""))
     if args.resume:
         stamp = state["stamp"]
         # A task that was playing when the run stopped already has a LangFuse session with
@@ -395,6 +404,7 @@ def main() -> None:
             raise SystemExit(f"{out} already exists; wait a minute or resume it with --resume.")
         state = {"stamp": stamp, "setup": setup, "rules": args.rules, "note": args.note,
                  "final": args.final, "runs": args.runs, "task_ids": task_ids,
+                 "reasoning": args.reasoning,
                  "agent_model": os.environ["AGENT_MODEL"], "judge_model": os.environ["JUDGE_MODEL"],
                  "finished_runs": [], "experiment_urls": {}, "complete": False, "results": []}
         save(out, state)

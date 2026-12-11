@@ -6,6 +6,13 @@ repeat until it answers.
     3. If it answers, you're done.
 
 The model is read from AGENT_MODEL in .env, so it can be swapped without code changes.
+
+AGENT_REASONING picks how the model is called (read at call time):
+- unset or "none" (default): Chat Completions with reasoning off, the `analysis` field as a
+  cheap stand-in. gpt-6-luna refuses tools + reasoning there.
+- "low" / "medium" / "high": the Responses API with real reasoning at that effort.
+Either way the saved history stays in the Chat Completions format, so the chat memory,
+evals/judge.py and the transcripts don't care which one ran.
 """
 import json
 import logging
@@ -166,9 +173,15 @@ def read_answer(content: str, messages: list[dict]) -> tuple[dict, list[dict]]:
     return answer, messages
 
 
+def reasoning_effort() -> str:
+    return os.environ.get("AGENT_REASONING") or "none"
+
+
 def run_agent(client, handlers: dict, instructions: str, history: list[dict],
               answer_format: dict = ANSWER_FORMAT) -> tuple[dict, list[dict]]:
     """Returns ({"analysis", "answer"}, the full message list including tool calls/results)."""
+    if reasoning_effort() != "none":
+        return run_agent_reasoning(client, handlers, instructions, history, answer_format)
     messages = list(history)
     for round_number in range(MAX_TOOL_ROUNDS + 1):
         response = client.chat.completions.create(
@@ -196,4 +209,80 @@ def run_agent(client, handlers: dict, instructions: str, history: list[dict],
                 "tool_call_id": call.id,  # links this result to the call that asked for it
                 "content": json.dumps(result, default=str),
             })
+    raise RuntimeError("The model kept calling tools after the limit")
+
+
+# ---------- The Responses API, for real reasoning (AGENT_REASONING=low/medium/high) ----------
+
+# Same tools, Responses shape: the function's fields sit at the top level.
+RESPONSES_TOOLS = [{"type": "function", **tool["function"]} for tool in TOOLS]
+
+
+def responses_text_format(answer_format: dict) -> dict:
+    """ANSWER_FORMAT (Chat Completions shape) as the Responses API's `text` setting."""
+    spec = answer_format["json_schema"]
+    return {"format": {"type": "json_schema", "name": spec["name"], "strict": spec["strict"],
+                       "schema": spec["schema"]}}
+
+
+def to_responses_input(messages: list[dict]) -> list[dict]:
+    """Our saved history (Chat Completions format) as Responses API input items."""
+    items = []
+    for message in messages:
+        if message["role"] == "tool":
+            items.append({"type": "function_call_output", "call_id": message["tool_call_id"],
+                          "output": message["content"]})
+            continue
+        if message.get("content"):
+            items.append({"role": message["role"], "content": message["content"]})
+        for call in message.get("tool_calls") or []:
+            items.append({"type": "function_call", "call_id": call["id"],
+                          "name": call["function"]["name"],
+                          "arguments": call["function"]["arguments"]})
+    return items
+
+
+def run_agent_reasoning(client, handlers: dict, instructions: str, history: list[dict],
+                        answer_format: dict) -> tuple[dict, list[dict]]:
+    """The same loop as run_agent, through the Responses API with reasoning on."""
+    messages = list(history)
+    items = to_responses_input(messages)
+    for round_number in range(MAX_TOOL_ROUNDS + 1):
+        response = client.responses.create(
+            model=os.environ["AGENT_MODEL"],
+            instructions=instructions,
+            input=items,
+            tools=RESPONSES_TOOLS,
+            tool_choice="none" if round_number == MAX_TOOL_ROUNDS else "auto",
+            text=responses_text_format(answer_format),
+            reasoning={"effort": reasoning_effort()},
+            # Nothing kept on OpenAI's side; the reasoning comes back encrypted instead, so it
+            # can be sent again in the next round of this same turn.
+            store=False,
+            include=["reasoning.encrypted_content"],
+        )
+        # Next round gets every output item back (incl. the reasoning, so the model keeps its
+        # thinking while it works through the tools). Only the chat-format message is saved.
+        items += [item.model_dump(exclude_none=True) for item in response.output]
+        calls = [item for item in response.output if item.type == "function_call"]
+        saved = {"role": "assistant", "content": response.output_text or None}
+        if calls:
+            saved["tool_calls"] = [
+                {"id": call.call_id, "type": "function",
+                 "function": {"name": call.name, "arguments": call.arguments}}
+                for call in calls
+            ]
+        messages.append(saved)
+
+        if not calls:
+            if not response.output_text:
+                raise RuntimeError("The model returned no answer")
+            return read_answer(response.output_text, messages)
+
+        for call in calls:
+            log.info("round %d: tool %s", round_number, call.name)
+            output = json.dumps(run_tool(handlers, call.name, call.arguments), default=str)
+            messages.append({"role": "tool", "tool_call_id": call.call_id, "content": output})
+            items.append({"type": "function_call_output", "call_id": call.call_id,
+                          "output": output})
     raise RuntimeError("The model kept calling tools after the limit")

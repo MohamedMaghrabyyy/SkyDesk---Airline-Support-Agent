@@ -11,6 +11,8 @@ import pytest
 # No LangFuse traces from tests: they would fill the dashboard with fake-model runs.
 # Set before anything creates the LangFuse client; load_dotenv() never overrides it.
 os.environ["LANGFUSE_TRACING_ENABLED"] = "false"
+# The scripted fake models speak Chat Completions; tests that need the Responses API set it.
+os.environ["AGENT_REASONING"] = "none"
 
 from skydesk.db import fresh_database, get_admin_engine, get_engine
 

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from skydesk.agent import INSTRUCTIONS, MAX_TOOL_ROUNDS, run_agent, run_tool
+from skydesk.agent import INSTRUCTIONS, MAX_TOOL_ROUNDS, run_agent, run_tool, to_responses_input
 from skydesk.tools import TOOLS
 
 
@@ -153,3 +153,80 @@ def test_every_tool_named_in_the_instructions_exists():
     # Fields of tool results the instructions point to (search_flights, get_reservation).
     result_fields = {"cheapest_option_per_cabin", "fastest_option", "free_bags", "paid_bags"}
     assert named <= {tool["function"]["name"] for tool in TOOLS} | result_fields
+
+
+# ---------- AGENT_REASONING=low: the same loop through the Responses API ----------
+
+class Item(SimpleNamespace):
+    """An output item of a fake Responses reply (the real ones are SDK objects)."""
+    def model_dump(self, **kwargs):
+        return dict(vars(self))
+
+
+def responds(*items, text=""):
+    return SimpleNamespace(output=list(items), output_text=text)
+
+
+def function_call(call_id, name, **arguments):
+    return Item(type="function_call", call_id=call_id, name=name, arguments=json.dumps(arguments))
+
+
+class FakeResponsesClient:
+    def __init__(self, script):
+        self.script = list(script)
+        self.sent = []
+        self.responses = SimpleNamespace(create=self.create)
+
+    def create(self, **kwargs):
+        self.sent.append({**kwargs, "input": list(kwargs["input"])})  # a copy: the loop adds to it
+        return self.script.pop(0)
+
+
+def test_reasoning_uses_the_responses_api_and_saves_chat_format(monkeypatch):
+    monkeypatch.setenv("AGENT_REASONING", "low")
+    final = json.dumps({"analysis": "-", "answer": "It's on time."})
+    client = FakeResponsesClient([
+        responds(Item(type="reasoning", id="rs_1", encrypted_content="secret"),
+                 function_call("call_1", "get_flight_status", flight_number="HAT001",
+                               date="2024-05-20")),
+        responds(Item(type="message", content="..."), text=final),
+    ])
+    answer, messages = run_agent(client, HANDLERS, "instructions", HELLO)
+
+    assert answer["answer"] == "It's on time."
+    first, second = client.sent
+    assert first["reasoning"] == {"effort": "low"} and first["instructions"] == "instructions"
+    assert first["input"] == HELLO
+    assert first["tools"][0]["type"] == "function" and "name" in first["tools"][0]
+    assert first["text"]["format"]["name"] == "support_answer"
+    # Round 2 gets the reasoning back, plus the call and its result.
+    assert [item.get("type") for item in second["input"][1:]] == [
+        "reasoning", "function_call", "function_call_output"]
+    # Saved history: plain Chat Completions format, no reasoning in it.
+    assert messages[1]["tool_calls"][0]["function"]["name"] == "get_flight_status"
+    assert messages[2] == {"role": "tool", "tool_call_id": "call_1",
+                           "content": json.dumps(get_flight_status("HAT001", "2024-05-20"))}
+    assert messages[3] == {"role": "assistant", "content": final}
+
+
+def test_saved_history_converts_to_responses_input():
+    history = [
+        {"role": "user", "content": "Status of HAT001?"},
+        {"role": "assistant", "content": None, "tool_calls": [
+            {"id": "c1", "type": "function",
+             "function": {"name": "get_flight_status", "arguments": "{}"}}]},
+        {"role": "tool", "tool_call_id": "c1", "content": "{}"},
+        {"role": "assistant", "content": "{\"analysis\": \"-\", \"answer\": \"On time.\"}"},
+    ]
+    assert to_responses_input(history) == [
+        {"role": "user", "content": "Status of HAT001?"},
+        {"type": "function_call", "call_id": "c1", "name": "get_flight_status", "arguments": "{}"},
+        {"type": "function_call_output", "call_id": "c1", "output": "{}"},
+        {"role": "assistant", "content": "{\"analysis\": \"-\", \"answer\": \"On time.\"}"},
+    ]
+
+
+def test_reasoning_off_by_default_uses_chat_completions():
+    client = FakeClient([answers("Hi!")])
+    run_agent(client, HANDLERS, "instructions", HELLO)
+    assert client.sent[0]["reasoning_effort"] == "none"

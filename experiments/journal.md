@@ -361,3 +361,34 @@ extra bags charged): bag unit tests and the 5 official bag changes pass. No clie
 (the user's choice). Checks: 101 tests pass, `evals/official.py` runs all 49 official changes
 cleanly (none relied on a no-change update), `evals/score.py` self-check ok. Not tested by an
 eval run yet.
+
+## 2026-12-11: Decision: skip Experiment 2, start the final run
+
+The user chose to skip Experiment 2 (with vs without `analysis`) and go straight to the final
+run: the held-out 20, once, `--final --rules code --note "final"`. The second batch of fixes
+was not checked by an eval run first. No fixes after the final run.
+
+## 2026-12-11: Final run: the held-out 20 (1 run)
+
+`data/runs/20261211-1754-code.json`, rules in code, note "final". **1 run**, first time these
+20 tasks were seen. No fixes after it.
+
+| | Result |
+|---|---|
+| all | 12/20 |
+| should act | 5/13 (failed 18, 22, 24, 25, 29, 32, 37, 44) |
+| should refuse | 7/7 |
+| crashed | 0 |
+
+DeepEval: tool 0.70, arguments 0.00, answer 0.57, task completion 0.68, faithfulness 0.92, step
+efficiency 0.62. Cost $0.04 SkyDesk + $0.10 judge. Same pattern as the build tasks: refusals hold
+because code enforces the rules; every failure is a wrong database with the facts said right.
+
+## 2026-12-11: Decision: one more held-out run, with real reasoning
+
+The user wants the held-out 20 played once more with real reasoning (Responses API), and that's
+it. Not tuned on: the change is the model call only, decided before reading any held-out
+conversation. Built as a switch: `AGENT_REASONING` (none = Chat Completions as before;
+low/medium/high = Responses API), set by `run.py --reasoning`. The saved history stays in Chat
+Completions format, so memory, DeepEval and transcripts are unchanged; `store=False`, the
+reasoning is passed back encrypted within a turn. 3 new tests with a fake client; 104 pass.
