@@ -1,6 +1,6 @@
 # Eval results
 
-> Raw log, written at run time: rows keep tasks 39 and 7 in as recorded (30 or 29 build tasks). Both are now left out; `summary.md` has every build setup recomputed out of 28 tasks.
+> Raw log, written at run time: rows keep tasks 39, 7 and 21 in as recorded (30 or 29 build tasks). All three are now left out; `summary.md` has every build setup recomputed out of 27 tasks.
 
 One row per run of `evals/run.py` (added automatically). Scored by code: the database must match the official answer and required facts must be said. Each row is one repetition; average the repetitions of a setup, and treat gaps under 3 tests as ties.
 

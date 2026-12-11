@@ -753,3 +753,16 @@ run 25/28. DeepEval build averages were recomputed from the saved per-conversati
 tasks 39 and 7. `setups.md`/`results.md`/`rules.md` keep the raw rows with a note. SkyDesk was
 not changed for task 7. Older journal entries keep the counts as they were at the time.
 
+## 2026-12-12: Task 21 left out; totals by kind; no repeated questions (not run yet)
+
+- **Task 21 left out (the user's choice):** the script asks for "the gift card with the smallest
+  balance" ($6, gift_card_7480005, too little for the change); the answer key pays with the next
+  one ($113, gift_card_6276644), a reading the script doesn't give. It had passed in 4 runs
+  (1621, 1851, 1927 and the 2010 plumbing run), so those drop by one: build numbers are now out
+  of 27 (10 act, 17 refuse), e.g. the best build 26/29 -> 25/27, the current code 25/27.
+- **Task 23 (fix, general):** for a total over several kinds of things, give each kind's total
+  and the overall total.
+- **Task 20 (fix, general):** if the customer doesn't know an answer, don't repeat the question:
+  suggest the obvious answer from the profile ("Is it just you travelling?") or offer to compare
+  the choices (several airports: cheapest or fastest across all).
+

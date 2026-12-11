@@ -1683,7 +1683,7 @@ Change one thing, then run all 30 again, because fixing one can break another. D
 
 **Phase 4 done (2026-12-11).** Results: `experiments/summary.md`. Final score on the held-out 20 (1 run each): 12/20 (should act 5/13, should refuse 7/7), and 15/20 with real reasoning (low, via the Responses API; should act 8/13, should refuse 7/7). Differences from the steps above, all the user's choices: Experiment 2 (`analysis`) was skipped, the last 20 ran once instead of 3 times, plus one extra run of them with reasoning on. The card `brand` gap was fixed after Phase 4.
 
-**After Phase 4 (2026-12-11):** more fixes (card brand, airport check, date direction, original payment method, cabin before bags, upcoming/total paid): build 26/28 and held-out **16/20** (1 run each; build numbers leave out tasks 39 and 7); a "skills" experiment (step-by-step playbooks per task) scored 24/28 and was rolled back; the current code scored 25/28 (a tie). A README with the results and build steps is already on GitHub, so Phase 5 Step 8 only adds the diagram, a LangFuse screenshot, what it still gets wrong and the live link. **Next: Phase 5 Step 1.**
+**After Phase 4 (2026-12-11):** more fixes (card brand, airport check, date direction, original payment method, cabin before bags, upcoming/total paid): build 25/27 and held-out **16/20** (1 run each; build numbers leave out tasks 39, 7 and 21); a "skills" experiment (step-by-step playbooks per task) scored 24/27 and was rolled back; the current code scored 25/27. A README with the results and build steps is already on GitHub, so Phase 5 Step 8 only adds the diagram, a LangFuse screenshot, what it still gets wrong and the live link. **Next: Phase 5 Step 1.**
 
 ---
 

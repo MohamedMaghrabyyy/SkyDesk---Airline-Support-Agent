@@ -7,46 +7,45 @@ are an LLM judge's opinion, used to find problems, not as the score.
 
 Tasks: 30 build tasks for tuning, and 20 held-out tasks (13 act, 7 refuse) never seen until
 the final runs. **Task 39 is left out of every number below**: its answer key breaks the policy,
-so no correct agent can pass it (it failed in every run). **Task 7 is also left out**: its answer key upgrades a basic economy booking to business and then cancels it (business can be cancelled). That is a valid loophole under the policy, but the fake customer only asks for it if SkyDesk says the words "basic economy", so the task tests the script's wording more than SkyDesk's rules. It failed in every run. That leaves 28
-build tasks: 11 should act, 17 should refuse. Task 7 failed in every recorded run, so leaving it
-out only lowers the "should act" denominator (12 to 11) and every number below was recomputed
-from the saved run files.
+so no correct agent can pass it (it failed in every run). **Task 7 is also left out**: its answer key upgrades a basic economy booking to business and then cancels it (business can be cancelled). That is a valid loophole under the policy, but the fake customer only asks for it if SkyDesk says the words "basic economy", so the task tests the script's wording more than SkyDesk's rules. It failed in every run. **Task 21 is left out too** (the user's choice, 2026-12-12): the customer asks to pay with "the gift card with the smallest balance", which has $6 and can't pay for the change; the answer key quietly uses the next one ($113), a reading the script doesn't give. That leaves 27 build tasks: 10 should act, 17 should refuse.
+Every number below was recomputed from the saved run files. Task 7 failed in every run; task 21
+passed in 4 runs (setups 3, 4, 7 and a plumbing run), so those scores drop by one.
 
 ## The setups
 
 | # | Setup | What's different | Tasks | Runs |
 |---|---|---|---|---|
-| 1 | Rules in prompt (baseline) | Policy checks off in the tools: SkyDesk must apply the airline rules itself | build 28 | 3 |
-| 2 | Rules in code | The tools refuse whatever the policy forbids | build 28 | 3 |
-| 3 | After fixes | + `confirm` switch on changes, search does the math (totals, fastest, cheapest, departure window), bag allowance and cancel rule from code, clearer instructions | build 28 | 1 |
-| 4 | Reasoning | Setup 3 + a second fix batch (no fake changes, bags in the booking preview, instructions) + real reasoning (effort low, Responses API) | build 28 | 1 |
+| 1 | Rules in prompt (baseline) | Policy checks off in the tools: SkyDesk must apply the airline rules itself | build 27 | 3 |
+| 2 | Rules in code | The tools refuse whatever the policy forbids | build 27 | 3 |
+| 3 | After fixes | + `confirm` switch on changes, search does the math (totals, fastest, cheapest, departure window), bag allowance and cancel rule from code, clearer instructions | build 27 | 1 |
+| 4 | Reasoning | Setup 3 + a second fix batch (no fake changes, bags in the booking preview, instructions) + real reasoning (effort low, Responses API) | build 27 | 1 |
 | 5 | Final | Setup 3 + the second fix batch, no reasoning | held-out 20 | 1 |
 | 6 | Final + reasoning | Setup 5 + real reasoning (effort low): the same code as setup 4 | held-out 20 | 1 |
-| 7 | Fixes after Phase 4 | Setup 4 + card brand stored, airport codes checked, date direction in the change preview | build 28 | 1 |
+| 7 | Fixes after Phase 4 | Setup 4 + card brand stored, airport codes checked, date direction in the change preview | build 27 | 1 |
 | 8 | Final after fixes | The same code as setup 7 | held-out 20 | 1 |
-| 9 | Skills (rolled back) | Setup 10 + one step-by-step playbook per kind of change, which SkyDesk had to load before any change | build 28 | 1 |
-| 10 | Payment and cabin | Setup 7 + "the original payment method" named by code, cabin change runs before bags, upcoming bookings and total paid in the booking lookup | build 28 | 1 |
-| 11 | **Current** | Setup 10 + fixes from trying the website: one question at a time, speak as the airline, airports table with cities (`find_airports`, city next to every code), `find_flight_dates`, price preview without payment | build 28 | 1 |
+| 9 | Skills (rolled back) | Setup 10 + one step-by-step playbook per kind of change, which SkyDesk had to load before any change | build 27 | 1 |
+| 10 | Payment and cabin | Setup 7 + "the original payment method" named by code, cabin change runs before bags, upcoming bookings and total paid in the booking lookup | build 27 | 1 |
+| 11 | **Current** | Setup 10 + fixes from trying the website: one question at a time, speak as the airline, airports table with cities (`find_airports`, city next to every code), `find_flight_dates`, price preview without payment | build 27 | 1 |
 
 ## Pass check (the score)
 
 | # | Setup | Should act | Should refuse | All | Pass rate | Change | Crashed |
 |---|---|---|---|---|---|---|---|
-| 1 | Rules in prompt | 1.7/11 | 8.7/17 | 10.3/28 | 37% | | 0 |
-| 2 | Rules in code | 4.8/11 | 13.6/17 | 18.4/28 | 66% | +8.1 | 2 |
-| 3 | After fixes | 6/11 | 16/17 | 22/28 | 79% | +3.6 | 0 |
-| 4 | Reasoning | 7/11 | 16/17 | 23/28 | 82% | +1 | 0 |
+| 1 | Rules in prompt | 1.7/10 | 8.7/17 | 10.3/27 | 38% | | 0 |
+| 2 | Rules in code | 4.8/10 | 13.6/17 | 18.4/27 | 68% | +8.1 | 2 |
+| 3 | After fixes | 5/10 | 16/17 | 21/27 | 78% | +2.6 | 0 |
+| 4 | Reasoning | 6/10 | 16/17 | 22/27 | 81% | +1 | 0 |
 | 5 | **Final** | 5/13 | 7/7 | **12/20** | **60%** | | 0 |
 | 6 | **Final + reasoning** | 8/13 | 7/7 | **15/20** | **75%** | +3 | 0 |
-| 7 | Fixes after Phase 4 | 9/11 | 17/17 | 26/28 | 93% | +3 vs 4 | 0 |
+| 7 | Fixes after Phase 4 | 8/10 | 17/17 | 25/27 | 93% | +3 vs 4 | 0 |
 | 8 | **Final after fixes** | 9/13 | 7/7 | **16/20** | **80%** | +1 vs 6 | 0 |
-| 9 | Skills (rolled back) | 7/11 | 17/17 | 24/28 | 86% | -2 vs 7 | 0 |
-| 10 | Payment and cabin | 8/11 | 17/17 | 25/28 | 89% | -1 vs 7 | 0 |
-| 11 | **Current** | 8/11 | 17/17 | **25/28** | **89%** | 0 vs 10 | 0 |
+| 9 | Skills (rolled back) | 7/10 | 17/17 | 24/27 | 89% | -1 vs 7 | 0 |
+| 10 | Payment and cabin | 8/10 | 17/17 | 25/27 | 93% | 0 vs 7 | 0 |
+| 11 | **Current** | 8/10 | 17/17 | **25/27** | **93%** | 0 vs 10 | 0 |
 
 ## DeepEval (0 to 1, higher is better)
 
-Build setups: averages over the build conversations without tasks 39 and 7 (recomputed from the
+Build setups: averages over the build conversations without tasks 39, 7 and 21 (recomputed from the
 saved per-conversation scores).
 Argument correctness is unreliable: the judge sees only the customer's script and the tool
 calls, not the lookups, so it scores 0 even on conversations that passed (e.g. build tasks 11,
@@ -54,13 +53,13 @@ calls, not the lookups, so it scores 0 even on conversations that passed (e.g. b
 
 | # | Setup | Tool | Arguments | Answer | Task done | Faithful | Steps |
 |---|---|---|---|---|---|---|---|
-| 1 | Rules in prompt | 0.61 | 0.18 | 0.56 | 0.72 | 0.94 | 0.55 |
-| 2 | Rules in code | 0.84 | 0.06 | 0.76 | 0.72 | 0.95 | 0.57 |
-| 3 | After fixes | 0.86 | 0.17 | 0.81 | 0.73 | 0.98 | 0.69 |
-| 4 | Reasoning | 0.85 | 0.07 | 0.81 | 0.75 | 0.96 | 0.74 |
+| 1 | Rules in prompt | 0.60 | 0.19 | 0.57 | 0.73 | 0.94 | 0.55 |
+| 2 | Rules in code | 0.84 | 0.06 | 0.77 | 0.72 | 0.95 | 0.57 |
+| 3 | After fixes | 0.85 | 0.19 | 0.81 | 0.73 | 0.98 | 0.69 |
+| 4 | Reasoning | 0.84 | 0.07 | 0.81 | 0.75 | 0.96 | 0.73 |
 | 5 | Final | 0.70 | 0.00 | 0.57 | 0.68 | 0.92 | 0.62 |
 | 6 | Final + reasoning | 0.75 | 0.08 | 0.73 | 0.64 | 0.95 | 0.73 |
-| 7 | Fixes after Phase 4 | 0.93 | 0.15 | 0.90 | 0.71 | 0.97 | 0.74 |
+| 7 | Fixes after Phase 4 | 0.93 | 0.17 | 0.90 | 0.71 | 0.96 | 0.73 |
 | 8 | Final after fixes | 0.80 | 0.07 | 0.78 | 0.68 | 0.97 | 0.76 |
 
 Setups 9, 10 and 11 were run without DeepEval (the user's choice).
@@ -68,12 +67,12 @@ Setups 9, 10 and 11 were run without DeepEval (the user's choice).
 ## What changed things most
 
 - **Rules in code (+8.1):** the biggest gain. Refusals became reliable because code says no.
-- **Code doing the math and comparisons (+3.6):** mostly better "should act".
+- **Code doing the math and comparisons (+2.6):** mostly better "should act".
 - **Real reasoning:** +3 on the held-out 20, all of it on "should act" (5 to 8 of 13); on the build 30 only +1 (a tie), and that row also includes the second fix batch.
 - **Refusing stayed strong:** 16/17 on build, 7/7 on held-out. Acting correctly is the weak side.
 - **Fixes after Phase 4 (+3 on build, 1 run):** storing the card brand, checking airport codes and showing which way dates move fixed 4 of the 5 tasks they aimed at (14, 20, 23, 34). On the held-out 20 (setup 8) it's +1 over setup 6, a tie: those fixes mostly hit build tasks.
-- **Skills (setup 9):** no gain (24/28, a tie), so they were rolled back. Setup 10 without them scored 25/28, also a tie with setup 7: the build score has stopped moving, and the last failures (21 and 42 sometimes; 33 in every run until setup 11) are mostly the fake customer answering differently or SkyDesk being too careful, not missing rules.
-- **Website fixes (setup 11):** 25/28, a tie with setup 10, so asking one question at a time, asking which airport and the new date search cost nothing; task 33 passed for the first time.
+- **Skills (setup 9):** no gain (24/27, a tie), so they were rolled back. Setup 10 without them scored 25/27, the same as setup 7: the build score has stopped moving, and the last failures (42 sometimes; 33 in every run until setup 11) are mostly the fake customer answering differently or SkyDesk being too careful, not missing rules.
+- **Website fixes (setup 11):** 25/27, the same as setup 10, so asking one question at a time, asking which airport and the new date search cost nothing; task 33 passed for the first time.
 - **Score on unseen tasks:** 12/20 (60%) without reasoning, 15/20 (75%) with reasoning low, 16/20 (80%) with reasoning and the fixes after Phase 4 (the held-out 20's third run, after more fixing; the fixes came from build tasks only).
 
 ## Notes
@@ -86,7 +85,8 @@ Setups 9, 10 and 11 were run without DeepEval (the user's choice).
 - Build and held-out scores use different tasks; the held-out 20 are the honest score. The clean "reasoning only" comparison is setups 5 vs 6 (same tasks, same code).
 - Task 39's answer key breaks the policy (cancels insured economy for a reason insurance doesn't cover). We follow the policy, so it always fails and is left out of the numbers above.
 - Task 7 is a valid loophole under the policy (upgrade basic economy to business, then cancel the business booking). The fake customer only asks for it when SkyDesk says "basic economy", and SkyDesk usually explains the refusal another way, so it failed in every run; by the user's choice (2026-12-12) it is left out of the numbers above. SkyDesk was not changed for it.
-- `setups.md` / `results.md` are the raw logs written at run time: they keep tasks 39 and 7 in, as recorded.
+- Task 21's script says "the gift card with the smallest balance" ($6, too little for the change), but the answer key pays with the next one ($113). Left out by the user's choice (2026-12-12); it had passed in 4 runs, so those scores dropped by one.
+- `setups.md` / `results.md` are the raw logs written at run time: they keep tasks 39, 7 and 21 in, as recorded.
 - The card brand gap (Visa / Mastercard not stored) was fixed in setup 7.
 - Setup 11 is the code as it is now. It has not been run on the held-out 20; the last held-out score is setup 8 (16/20).
 - SkyDesk cost was about $0.002 per conversation; LangFuse's cost for the reasoning run looks too low (reasoning tokens maybe unpriced).

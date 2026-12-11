@@ -1,6 +1,6 @@
 # Experiment 1: rules in the prompt only, or in the code too?
 
-> Experiment 1 as recorded (30 build tasks). Out of 28 (tasks 39 and 7 left out): prompt only 10.3/28, rules in code 18.4/28 (`summary.md`).
+> Experiment 1 as recorded (30 build tasks). Out of 27 (tasks 39, 7 and 21 left out): prompt only 10.3/27, rules in code 18.4/27 (`summary.md`).
 
 **Question:** can we trust the model to follow the airline's rules from its instructions alone,
 or do the rules need to be checked in code?

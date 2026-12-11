@@ -34,20 +34,21 @@ so a pushy customer can't talk SkyDesk into something the rules forbid.
 
 A task passes only if **the database ends up exactly as the official answer leaves it** and
 SkyDesk said the required facts. This is checked by code, not by an LLM. A fake customer (an
-LLM playing the task's script) does the chatting. Tasks: 28 build tasks for tuning (11 where
-SkyDesk should act, 17 where it should refuse; task 39 is left out because its answer key breaks
-the policy, and task 7 because its answer is a valid policy loophole that the fake customer only
-asks for when SkyDesk uses the exact words "basic economy") and 20 held-out tasks (13 act, 7 refuse) kept unseen until the final runs.
+LLM playing the task's script) does the chatting. Tasks: 27 build tasks for tuning (10 where
+SkyDesk should act, 17 where it should refuse; left out: task 39, whose answer key breaks the
+policy; task 7, a valid policy loophole the fake customer only asks for when SkyDesk says the
+exact words "basic economy"; task 21, whose answer key pays with a different gift card than the
+"smallest balance" one the script asks for) and 20 held-out tasks (13 act, 7 refuse) kept unseen until the final runs.
 
 ### Pass check (the score)
 
 | Setup | Tasks | Should act | Should refuse | All |
 |---|---|---|---|---|
-| Rules only in the prompt (baseline, 3 runs) | build 28 | 1.7/11 | 8.7/17 | 10.3/28 (37%) |
-| Rules in code (3 runs) | build 28 | 4.8/11 | 13.6/17 | 18.4/28 (66%) |
-| + confirmation switch, code does the math | build 28 | 6/11 | 16/17 | 22/28 (79%) |
-| + reasoning (effort low) | build 28 | 7/11 | 16/17 | 23/28 (82%) |
-| + card brand, airport check, date direction | build 28 | 9/11 | 17/17 | **26/28 (93%)** |
+| Rules only in the prompt (baseline, 3 runs) | build 27 | 1.7/10 | 8.7/17 | 10.3/27 (38%) |
+| Rules in code (3 runs) | build 27 | 4.8/10 | 13.6/17 | 18.4/27 (68%) |
+| + confirmation switch, code does the math | build 27 | 5/10 | 16/17 | 21/27 (78%) |
+| + reasoning (effort low) | build 27 | 6/10 | 16/17 | 22/27 (81%) |
+| + card brand, airport check, date direction | build 27 | 8/10 | 17/17 | **25/27 (93%)** |
 | **Final** | held-out 20 | 9/13 | 7/7 | **16/20 (80%)** |
 
 The biggest single
@@ -69,11 +70,11 @@ the gap; the model is one setting (`AGENT_MODEL`).
 
 | Setup | Tasks | Tool | Args* | Answer | Done | Faithful | Steps | SkyDesk cost / chat | Judge cost / chat | Reply time (median / p90) |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Rules only in the prompt | build 28 | 0.61 | 0.18 | 0.56 | 0.72 | 0.94 | 0.55 | $0.0016 | $0.0046 | 5.0 s / 10.7 s |
-| Rules in code | build 28 | 0.84 | 0.06 | 0.76 | 0.72 | 0.95 | 0.57 | $0.0015 | $0.0045 | 5.3 s / 10.1 s |
-| + confirmation switch, code does the math | build 28 | 0.86 | 0.17 | 0.81 | 0.73 | 0.98 | 0.69 | $0.0017 | $0.0047 | 7.3 s / 13.6 s |
-| + reasoning (effort low) | build 28 | 0.85 | 0.07 | 0.81 | 0.75 | 0.96 | 0.74 | $0.0014 | $0.0042 | 3.9 s / 7.1 s |
-| + card brand, airport check, date direction | build 28 | **0.93** | 0.15 | **0.90** | 0.71 | 0.97 | 0.74 | $0.0016 | $0.0043 | 4.7 s / 11.6 s |
+| Rules only in the prompt | build 27 | 0.60 | 0.19 | 0.57 | 0.73 | 0.94 | 0.55 | $0.0016 | $0.0046 | 5.0 s / 10.7 s |
+| Rules in code | build 27 | 0.84 | 0.06 | 0.77 | 0.72 | 0.95 | 0.57 | $0.0015 | $0.0045 | 5.3 s / 10.1 s |
+| + confirmation switch, code does the math | build 27 | 0.85 | 0.19 | 0.81 | 0.73 | 0.98 | 0.69 | $0.0017 | $0.0047 | 7.3 s / 13.6 s |
+| + reasoning (effort low) | build 27 | 0.84 | 0.07 | 0.81 | 0.75 | 0.96 | 0.73 | $0.0014 | $0.0042 | 3.9 s / 7.1 s |
+| + card brand, airport check, date direction | build 27 | **0.93** | 0.17 | **0.90** | 0.71 | 0.96 | 0.73 | $0.0016 | $0.0043 | 4.7 s / 11.6 s |
 | **Final** | held-out 20 | **0.80** | 0.07 | **0.78** | 0.68 | 0.97 | **0.76** | $0.0019 | $0.0048 | 3.7 s / 6.6 s |
 
 DeepEval scores run from 0 to 1 (higher is better). They are an LLM judge's opinion, used to
@@ -98,8 +99,8 @@ conversation:
   per reply.
 - **Judge cost** is the DeepEval judge's own cost (reported by DeepEval, not LangFuse).
 - LangFuse may not price reasoning tokens, so the reasoning rows' cost may be too low.
-- Cost and reply time are averages over every conversation of the run (tasks 39 and 7 included);
-  the pass check and DeepEval columns leave those two tasks out.
+- Cost and reply time are averages over every conversation of the run (tasks 39, 7 and 21 included);
+  the pass check and DeepEval columns leave those three tasks out.
 - The first four rows' DeepEval averages include task 39.
 
 ## Tech stack

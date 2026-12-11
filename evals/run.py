@@ -73,6 +73,7 @@ class Offline(Exception):
 EXCLUDED = {
     "39": "its answer key breaks the policy",
     "7": "valid policy loophole the fake customer only asks for on the words 'basic economy'",
+    "21": "answer key pays with the smallest gift card that can pay, not the smallest one",
 }
 
 

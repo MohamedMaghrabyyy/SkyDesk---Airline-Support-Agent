@@ -1,6 +1,6 @@
 # Setups
 
-> Raw log, written at run time: rows keep tasks 39 and 7 in as recorded (30 or 29 build tasks). Both are now left out; `summary.md` has every build setup recomputed out of 28 tasks.
+> Raw log, written at run time: rows keep tasks 39, 7 and 21 in as recorded (30 or 29 build tasks). All three are now left out; `summary.md` has every build setup recomputed out of 27 tasks.
 
 One row per setup (added automatically by `evals/run.py`). Should act / should refuse / all are averages over the runs, out of the number of tasks. pass^k = tasks that passed in every one of the k runs. Crashed = conversations broken by an API error even after one retry: they are left out, so each rate is (passed / completed) x tasks, e.g. 9.3/13. A task with a crashed run can't count toward pass^k. Gaps under 3 tests are ties. DeepEval columns (0 to 1) are the judge's average opinion across all runs, for finding problems, not the score: tool, args, answer, done (task completion), faithful, steps (step efficiency). Per-run rows: `results.md`.
 
