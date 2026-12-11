@@ -91,7 +91,9 @@ def write_calls(messages: list[dict]) -> list[ToolCall]:
             except (ValueError, AttributeError):
                 happened = False
             if name in WRITE_TOOLS and happened:
-                done.append(ToolCall(name=name, input_parameters=json.loads(args)))
+                arguments = json.loads(args)
+                arguments.pop("confirm", None)  # the guard's switch, not part of the change
+                done.append(ToolCall(name=name, input_parameters=arguments))
     return done
 
 

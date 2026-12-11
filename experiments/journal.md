@@ -232,3 +232,24 @@ with the fixed check (free, no model calls) found 5 false fails:
 
 Should refuse is unchanged, so Experiment 1's conclusion stands. The rows in `results.md` and
 `setups.md` stay as recorded at the time; the corrected numbers live here and in `rules.md`.
+
+## 2026-12-11: Decision: batch the fixes, no eval run per fix
+
+A quick check after every single fix was too slow for the user. New way of working: make all
+the planned fixes (unit tests after each), then read. The quick check started for fix A was
+stopped after 2 tasks (file in `data/runs/discarded/`; its LangFuse experiment can be deleted).
+
+## 2026-12-11: The fixes (Step 6, one batch)
+
+| Fix | What changed | Aimed at |
+|---|---|---|
+| A. `confirm` switch | Write tools take `confirm`: false = preview, true = do it only right after that exact preview and one customer reply; otherwise "Nothing was changed". (`tools.py`) | Tasks 10, 12: declined changes were executed |
+| 1. Delay certificate rule | `send_certificate` for a delay is refused unless the booking was changed or cancelled in this chat (tracked by the guard, behind the policy switch). (`tools.py`) | Tasks 5, 38 |
+| 2. Search does the math | `search_flights` returns whole trips with total price per cabin, total travel time incl. stopover, seats left, plus `fastest_option` and `cheapest_option_per_cabin`. Full cabins are left out. (`bookings.py`) | Tasks 15, 20, 21: on the clean DB the code now picks exactly the official flights for 15 and 21 |
+| 3. Bag allowance | `get_reservation` returns `free_bags` (per passenger and total). (`rules.free_bags_each`) | Tasks 3, 12 |
+| 4. Cancel rule | `get_reservation` returns `cancellation` ("Allowed for any reason" / "only for health or weather" / "Not allowed" / "already flown"); hidden when policy checks are off. `check_cancel` now uses the same `cancel_rule`. | Task 42 |
+| 5-8. Instructions | Never choose a payment method, ask; list every request and check each is done, change nothing else; "push back / move back / delay" = later; unclear booking: compare dates, ask; use the code's totals, allowance and cancel rule. (`agent.py`) | Tasks 7, 12, 17, 21, 33, 34, 38 |
+| Eval | `judge.py` drops `confirm` before DeepEval compares calls with the official ones. | |
+
+Tests: 97 pass (8 guard tests, 4 delay-certificate tests, search totals, bag allowance, cancel
+rule, policy-switch side).

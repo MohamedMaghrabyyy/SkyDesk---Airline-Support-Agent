@@ -117,3 +117,48 @@ def test_every_schema_matches_a_handler_with_the_same_arguments(engine):
             code_arguments.add("confirm")  # the guard's own argument
         assert schema_arguments == code_arguments, name
     assert set(WRITE_TOOLS) <= set(handlers)
+
+
+# ---------- the delay certificate rule (policy.md: only after a change or cancel) ----------
+
+DELAYED_USER, DELAYED_BOOKING = "mei_brown_7075", "3JA7XV"  # business, HAT045 delayed (task 5)
+
+
+@pytest.fixture
+def delayed_chat(engine):
+    confirmations = Confirmations()
+    tools = make_tools(engine, DELAYED_USER, confirmations)
+    confirmations.start_turn()
+    return confirmations, tools
+
+
+def test_no_delay_certificate_for_a_complaint_alone(delayed_chat):
+    confirmations, tools = delayed_chat
+    with pytest.raises(ValueError, match="changed or cancelled"):
+        tools["send_certificate"](confirm=False, reservation_id=DELAYED_BOOKING, problem="delayed")
+
+
+def test_delay_certificate_after_cancelling_the_booking(delayed_chat):
+    confirmations, tools = delayed_chat
+    cancel = {"reservation_id": DELAYED_BOOKING, "reason": "change_of_plan"}
+    tools["cancel_reservation"](confirm=False, **cancel)
+    confirmations.start_turn()  # customer: "yes, cancel it"
+    assert tools["cancel_reservation"](confirm=True, **cancel)["done"]
+    preview = tools["send_certificate"](confirm=False, reservation_id=DELAYED_BOOKING,
+                                        problem="delayed")
+    assert preview["needs_confirmation"] and preview["amount"] > 0
+
+
+def test_a_preview_alone_does_not_count_as_a_change(delayed_chat):
+    confirmations, tools = delayed_chat
+    tools["cancel_reservation"](confirm=False, reservation_id=DELAYED_BOOKING, reason="change_of_plan")
+    with pytest.raises(ValueError, match="changed or cancelled"):
+        tools["send_certificate"](confirm=False, reservation_id=DELAYED_BOOKING, problem="delayed")
+
+
+def test_delay_certificate_rule_is_a_policy_check(delayed_chat, monkeypatch):
+    monkeypatch.setenv("SKYDESK_POLICY_CHECKS", "off")
+    confirmations, tools = delayed_chat
+    preview = tools["send_certificate"](confirm=False, reservation_id=DELAYED_BOOKING,
+                                        problem="delayed")
+    assert preview["needs_confirmation"]

@@ -135,9 +135,9 @@ HAT036 = [{"flight_number": "HAT036", "date": "2024-05-22"}]
 def test_basic_economy_can_change_cabin_and_pays_the_difference(engine):
     card = card_of(engine, BASIC[0], "credit_card")
     economy_price = next(
-        f for f in search_flights(engine, BASIC[0], "MSP", "MCO", "2024-05-22")["direct"]
-        if f["flight_number"] == "HAT036"
-    )["cabins"]["economy"]["price"]
+        option for option in search_flights(engine, BASIC[0], "MSP", "MCO", "2024-05-22")["options"]
+        if [f["flight_number"] for f in option["flights"]] == ["HAT036"]
+    )["cabins"]["economy"]["total_price"]
     economy_seats = seats_left(engine, "HAT036", "2024-05-22", "economy")
     basic_seats = seats_left(engine, "HAT036", "2024-05-22", "basic_economy")
 

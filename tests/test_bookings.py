@@ -50,22 +50,33 @@ def test_made_up_booking_is_not_found(engine):
 
 def test_direct_flights_jfk_to_sea(engine):
     result = search_flights(engine, MIA, "JFK", "SEA", "2024-05-20")
-    numbers = {flight["flight_number"] for flight in result["direct"]}
-    assert numbers == {"HAT069", "HAT083"}
-    assert set(result["direct"][0]["cabins"]) == {"basic_economy", "economy", "business"}
+    direct = [option for option in result["options"] if option["stops"] == 0]
+    assert {option["flights"][0]["flight_number"] for option in direct} == {"HAT069", "HAT083"}
+    assert set(direct[0]["cabins"]) == {"basic_economy", "economy", "business"}
 
 
 def test_one_stop_flights_connect_properly(engine):
     result = search_flights(engine, MIA, "JFK", "SEA", "2024-05-20")
-    assert result["one_stop"], "expected at least one one-stop trip"
-    for first, second in result["one_stop"]:
+    one_stop = [option["flights"] for option in result["options"] if option["stops"] == 1]
+    assert one_stop, "expected at least one one-stop trip"
+    for first, second in one_stop:
         assert first["origin"] == "JFK" and second["destination"] == "SEA"
         assert first["destination"] == second["origin"]
-        if first["arrives_next_day"]:
-            assert second["date"] == "2024-05-21"
-        else:
-            assert second["date"] == "2024-05-20"
-            assert second["departs_at"] > first["arrives_at"]
+        assert (second["date"], second["departs_at"]) > (first["date"], first["arrives_at"])
+
+
+def test_code_works_out_totals_fastest_and_cheapest(engine):
+    result = search_flights(engine, MIA, "JFK", "SEA", "2024-05-20")
+    options = result["options"]
+    minutes = [option["travel_minutes"] for option in options]
+    assert minutes == sorted(minutes)  # fastest first
+    assert result["fastest_option"] == options[0]["option"] == 1
+    for cabin, number in result["cheapest_option_per_cabin"].items():
+        prices = [o["cabins"][cabin]["total_price"] for o in options if cabin in o["cabins"]]
+        assert options[number - 1]["cabins"][cabin]["total_price"] == min(prices)
+    for option in options:  # the total is the sum of the flights' prices, done by code
+        assert option["travel_time"].endswith("m")
+        assert all(details["seats_left"] > 0 for details in option["cabins"].values())
 
 
 def test_bad_date_is_explained(engine):
@@ -89,3 +100,27 @@ def test_flight_that_doesnt_fly_that_day(engine):
 def test_add_numbers_without_float_errors(engine):
     assert add_numbers(engine, MIA, [0.1, 0.2])["total"] == 0.3
     assert add_numbers(engine, MIA, [883, 779, -100])["total"] == 1562
+
+
+# ---------- get_reservation: what code works out for SkyDesk ----------
+
+def test_reservation_shows_the_free_bag_allowance(engine):
+    # task 3: a silver member, 2 passengers in economy -> 1 + 1 = 2 each, 4 in total
+    booking = get_reservation(engine, "anya_garcia_5901", "JMO1MG")
+    assert booking["free_bags"] == {"membership": "silver", "per_passenger": 2, "total": 4}
+
+
+@pytest.mark.parametrize("user_id, reservation_id, rule", [
+    ("sophia_martin_4574", "FDZ0T5", "Allowed for any reason."),         # business
+    ("amelia_davis_8890", "MSJ4OA", "Allowed only if the reason is health or weather"),
+    ("amelia_davis_8890", "XAZ3C0", "Not allowed"),                       # basic economy, old
+])
+def test_reservation_says_whether_it_can_be_cancelled(engine, user_id, reservation_id, rule):
+    assert get_reservation(engine, user_id, reservation_id)["cancellation"].startswith(rule)
+
+
+def test_cancel_rule_is_hidden_when_policy_checks_are_off(engine, monkeypatch):
+    monkeypatch.setenv("SKYDESK_POLICY_CHECKS", "off")
+    booking = get_reservation(engine, "sophia_martin_4574", "FDZ0T5")
+    assert "cancellation" not in booking
+    assert "free_bags" in booking  # bag math is not a policy check

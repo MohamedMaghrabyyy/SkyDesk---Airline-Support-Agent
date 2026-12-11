@@ -6,28 +6,43 @@ INSURANCE_FEE = 30
 TAKEN_OFF = {"flying", "landed"}
 
 
+def free_bags_each(membership: str, cabin: str) -> int:
+    """Free checked bags per passenger (policy.md "Checked bag allowance")."""
+    return ({"regular": 0, "silver": 1, "gold": 2}[membership]
+            + {"basic_economy": 0, "economy": 1, "business": 2}[cabin])
+
+
 def paid_bags(membership: str, cabin: str, passengers: int, total_bags: int) -> int:
-    free_each = (
-        {"regular": 0, "silver": 1, "gold": 2}[membership]
-        + {"basic_economy": 0, "economy": 1, "business": 2}[cabin]
-    )
-    return max(0, total_bags - free_each * passengers)
+    return max(0, total_bags - free_bags_each(membership, cabin) * passengers)
+
+
+CANCEL_FLOWN = "Not possible here: part of this trip was already flown. Transfer to a human."
+CANCEL_ANY_REASON = "Allowed for any reason."
+CANCEL_INSURED = "Allowed only if the reason is health or weather (covered by insurance)."
+CANCEL_NO = ("Not allowed: booked over 24 hours ago, not cancelled by the airline, not "
+             "business, and no insurance.")
+
+
+def cancel_rule(reservation: dict, flight_statuses: list[str]) -> str:
+    """Whether this booking may be cancelled, in words SkyDesk can pass on."""
+    if TAKEN_OFF & set(flight_statuses):
+        return CANCEL_FLOWN
+    if (NOW - reservation["created_at"] <= timedelta(hours=24)
+            or "cancelled" in flight_statuses or reservation["cabin"] == "business"):
+        return CANCEL_ANY_REASON
+    return CANCEL_INSURED if reservation["insurance"] else CANCEL_NO
 
 
 def check_cancel(reservation: dict, flight_statuses: list[str], reason: str) -> None:
-    if TAKEN_OFF & set(flight_statuses):
+    rule = cancel_rule(reservation, flight_statuses)
+    if rule == CANCEL_FLOWN:
         raise ValueError("Part of this trip was already flown. Transfer to a human.")
-    allowed = (
-        NOW - reservation["created_at"] <= timedelta(hours=24)
-        or "cancelled" in flight_statuses
-        or reservation["cabin"] == "business"
-        or (reservation["insurance"] and reason in {"health", "weather"})
+    if rule == CANCEL_ANY_REASON or (rule == CANCEL_INSURED and reason in {"health", "weather"}):
+        return
+    raise ValueError(
+        "Not allowed: booked over 24 hours ago, not cancelled by the airline, not business, "
+        "and no insurance that covers this reason."
     )
-    if not allowed:
-        raise ValueError(
-            "Not allowed: booked over 24 hours ago, not cancelled by the airline, not business, "
-            "and no insurance that covers this reason."
-        )
 
 
 def check_route(origin: str, destination: str, trip_type: str, legs: list[tuple[str, str]]) -> None:

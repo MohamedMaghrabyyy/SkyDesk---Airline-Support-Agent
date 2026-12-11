@@ -20,7 +20,8 @@ from skydesk import bookings
 
 
 class Confirmations:
-    """Remembers which changes were previewed, and in which turn.
+    """Remembers which changes were previewed, and in which turn, and which bookings were
+    really changed or cancelled in this chat.
 
     A turn = one customer message. start_turn() is called on every customer message.
     """
@@ -28,6 +29,7 @@ class Confirmations:
     def __init__(self):
         self.turn = 0
         self.pending = {}  # action -> turn it was previewed in
+        self.changed = set()  # booking IDs changed or cancelled in this chat
 
     def start_turn(self) -> None:
         self.turn += 1
@@ -58,8 +60,25 @@ NOT_CONFIRMED = (
 )
 
 
+NO_DELAY_CERTIFICATE = (
+    "No certificate yet: for a delayed flight, compensation is only given after the booking "
+    "was changed or cancelled in this chat. Ask if they want to change or cancel it first."
+)
+
+
+def check_delay_certificate(arguments: dict, confirmations: Confirmations) -> None:
+    """policy.md: a delay certificate only comes after changing or cancelling that booking.
+    Only this chat knows whether that happened, so the rule lives here, not in bookings.py."""
+    if (bookings.policy_checks_on() and arguments.get("problem") == "delayed"
+            and arguments.get("reservation_id") not in confirmations.changed):
+        raise ValueError(NO_DELAY_CERTIFICATE)
+
+
 def guarded(name: str, function, engine, user_id: str, confirmations: Confirmations):
     def handler(confirm: bool, **arguments) -> dict:
+        if name == "send_certificate":
+            check_delay_certificate(arguments, confirmations)
+
         # 1. Always run the preview first: every rule check and every number, then roll back.
         #    If it isn't allowed this raises ValueError, and nothing is noted as pending.
         preview = function(engine, user_id, **arguments, save=False)
@@ -74,7 +93,10 @@ def guarded(name: str, function, engine, user_id: str, confirmations: Confirmati
         # 3. confirm=true: only for the action previewed right before the customer's reply.
         if not confirmations.take(action):
             raise ValueError(NOT_CONFIRMED)
-        return {"done": True, **function(engine, user_id, **arguments, save=True)}
+        result = {"done": True, **function(engine, user_id, **arguments, save=True)}
+        if name != "send_certificate" and "reservation_id" in arguments:
+            confirmations.changed.add(arguments["reservation_id"])
+        return result
 
     return handler
 
@@ -177,7 +199,10 @@ TOOLS = [
     ),
     function_tool(
         "search_flights",
-        "Find bookable direct and one-stop flights on a date, with seats and price per cabin.",
+        "Find bookable trips (direct and one-stop) on a date. Each option has its flights, the "
+        "total travel time including the stopover, and per cabin the total price for one "
+        "passenger and the seats left. fastest_option and cheapest_option_per_cabin are worked "
+        "out by code: use them instead of comparing prices or times yourself.",
         {
             "origin": text("Airport code, such as 'JFK'."),
             "destination": text("Airport code, such as 'SEA'."),

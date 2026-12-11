@@ -30,8 +30,10 @@ from skydesk.rules import (
     INSURANCE_FEE,
     NOW,
     TAKEN_OFF,
+    cancel_rule,
     check_cancel,
     check_route,
+    free_bags_each,
     paid_bags,
     split_payment,
 )
@@ -125,8 +127,22 @@ def get_my_profile(engine, user_id: str) -> dict:
 
 
 def get_reservation(engine, user_id: str, reservation_id: str) -> dict:
+    """The booking, plus two things worked out by code so SkyDesk never does them in its head:
+    the free bag allowance and whether (and for which reasons) it may be cancelled."""
     with engine.connect() as connection:
-        reservation, _ = find_reservation(connection, user_id, reservation_id)
+        reservation, statuses = find_reservation(connection, user_id, reservation_id)
+        membership = membership_of(connection, user_id)
+    each = free_bags_each(membership, reservation["cabin"])
+    reservation["free_bags"] = {
+        "membership": membership,
+        "per_passenger": each,
+        "total": each * len(reservation["passengers"]),
+    }
+    if policy_checks_on():  # a policy.md rule, so not shown in the rules-in-prompt setup
+        reservation["cancellation"] = (
+            "Already cancelled." if reservation["status"] == "cancelled"
+            else cancel_rule(reservation, statuses)
+        )
     return plain(reservation)
 
 
@@ -166,12 +182,11 @@ def search_flights(engine, user_id: str, origin: str, destination: str, date: st
             })
             flight["cabins"][row["cabin"]] = {"seats_left": row["available"], "price": row["price"]}
 
-    direct = [
-        flight for flight in flights.values()
+    trips = [
+        [flight] for flight in flights.values()
         if flight["origin"] == origin and flight["destination"] == destination
         and flight["date"] == day
     ]
-    one_stop = []
     for first in flights.values():
         if first["origin"] != origin or first["date"] != day or first["destination"] == destination:
             continue
@@ -180,8 +195,61 @@ def search_flights(engine, user_id: str, origin: str, destination: str, date: st
         for second in flights.values():
             if (second["origin"] == first["destination"] and second["destination"] == destination
                     and second["date"] == second_day and second["departs_at"] > first["arrives_at"]):
-                one_stop.append([first, second])
-    return plain({"direct": direct, "one_stop": one_stop})
+                trips.append([first, second])
+    return plain(compare_trips([trip_summary(trip) for trip in trips]))
+
+
+def trip_summary(trip: list[dict]) -> dict:
+    """One way to get there: its flights, total travel time (stopover included) and, for every
+    cabin that all its flights have, the total price and the seats left. Code does this math
+    so SkyDesk never adds up prices or times in its head."""
+    first, last = trip[0], trip[-1]
+    leaves = datetime.combine(first["date"], first["departs_at"])
+    lands = datetime.combine(last["date"], last["arrives_at"])
+    if last["arrives_next_day"]:
+        lands += timedelta(days=1)
+    minutes = int((lands - leaves).total_seconds() // 60)
+    cabins = {}
+    for cabin in CABINS:
+        if not all(cabin in flight["cabins"] for flight in trip):
+            continue
+        seats = min(flight["cabins"][cabin]["seats_left"] for flight in trip)
+        if seats > 0:  # a cabin that's full on any flight of the trip can't be booked
+            cabins[cabin] = {
+                "total_price": sum(flight["cabins"][cabin]["price"] for flight in trip),
+                "seats_left": seats,
+            }
+    return {
+        "stops": len(trip) - 1,
+        "departs_at": first["departs_at"],
+        "arrives_at": last["arrives_at"],
+        "arrives_next_day": lands.date() > first["date"],
+        "travel_time": f"{minutes // 60}h {minutes % 60:02d}m",
+        "travel_minutes": minutes,
+        "cabins": cabins,
+        "flights": [{key: flight[key] for key in ("flight_number", "origin", "destination",
+                                                   "date", "departs_at", "arrives_at")}
+                    for flight in trip],
+    }
+
+
+def compare_trips(trips: list[dict]) -> dict:
+    """The options, fastest first, numbered, plus which one is cheapest in each cabin and which
+    is fastest (ties: the earlier one in the list)."""
+    trips.sort(key=lambda trip: (trip["travel_minutes"], trip["departs_at"]))
+    for number, trip in enumerate(trips, start=1):
+        trip["option"] = number
+    cheapest = {}
+    for cabin in CABINS:
+        priced = [trip for trip in trips if cabin in trip["cabins"]]
+        if priced:
+            best = min(priced, key=lambda trip: trip["cabins"][cabin]["total_price"])
+            cheapest[cabin] = best["option"]
+    return {
+        "options": trips,
+        "fastest_option": trips[0]["option"] if trips else None,
+        "cheapest_option_per_cabin": cheapest,
+    }
 
 
 def get_flight_status(engine, user_id: str, flight_number: str, date: str) -> dict:

@@ -507,6 +507,8 @@ TOOLS = [
 - **Every change happens in one database transaction**, so it either fully works or nothing changes.
 - **When flights change, keep the price of any flight that stays the same in the same cabin.** Charge or refund the difference.
 
+**Changed in Phase 4 (2026-12-11): code does the comparisons.** The evals showed SkyDesk picking the wrong "cheapest" or "fastest" trip and miscounting free bags, because it did that math in its head. Now `search_flights` returns `options` (whole trips with total price per cabin, total travel time including the stopover, seats left; full cabins left out) plus `fastest_option` and `cheapest_option_per_cabin`, and `get_reservation` adds `free_bags` and `cancellation` (whether, and for which reasons, it may be cancelled; hidden when policy checks are off). This follows the rule "code does all math".
+
 ### 6.2 Asking before changing anything
 
 Telling SkyDesk "ask first" isn't enough, because it can forget. This makes it impossible to change a booking without at least one reply from the customer in between:
