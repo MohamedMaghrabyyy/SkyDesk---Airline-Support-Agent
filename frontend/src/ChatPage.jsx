@@ -1,0 +1,115 @@
+import { useEffect, useRef, useState } from 'react'
+import { callApi } from './api.js'
+import formatText from './formatText.jsx'
+
+// One chat = one conversation_id. The server keeps the chat's memory under
+// (customer from the token, conversation_id), so a new ID starts a fresh chat.
+const newChatId = () => crypto.randomUUID()
+
+export default function ChatPage({ session, onLogout }) {
+  const [chatId, setChatId] = useState(newChatId)
+  const [messages, setMessages] = useState([])  // [{role: 'customer' | 'skydesk', text}]
+  const [draft, setDraft] = useState('')
+  const [thinking, setThinking] = useState(false)
+  const [error, setError] = useState('')
+  const endRef = useRef(null)
+  const inputRef = useRef(null)
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [messages, thinking, error])
+
+  async function send(event) {
+    event?.preventDefault()
+    const text = draft.trim()
+    if (!text || thinking) return
+    setMessages((old) => [...old, { role: 'customer', text }])
+    setDraft('')
+    setError('')
+    setThinking(true)
+    try {
+      const { answer } = await callApi('/chat', {
+        method: 'POST', token: session.token, body: { conversation_id: chatId, message: text },
+      })
+      setMessages((old) => [...old, { role: 'skydesk', text: answer }])
+    } catch (e) {
+      if (e.status === 401) {
+        onLogout('Your login has expired. Please log in again.')  // back to the login page
+        return
+      }
+      setError(e.status ? 'Something went wrong on our side. Please send that again.' : e.message)
+      setDraft(text)  // give the message back so it can be sent again
+    } finally {
+      setThinking(false)
+      inputRef.current?.focus()
+    }
+  }
+
+  function startNewChat() {
+    setChatId(newChatId())
+    setMessages([])
+    setDraft('')
+    setError('')
+  }
+
+  function onKeyDown(event) {
+    // Enter sends, Shift+Enter makes a new line.
+    if (event.key === 'Enter' && !event.shiftKey) send(event)
+  }
+
+  return (
+    <main className="chat-page">
+      <header className="topbar">
+        <span className="brand"><span className="logo">✈</span> SkyDesk</span>
+        <span className="topbar-actions">
+          <span className="muted small" data-testid="customer-name">{session.name}</span>
+          <button className="secondary" onClick={startNewChat} disabled={thinking}
+                  data-testid="new-chat">New chat</button>
+          <button className="secondary" onClick={() => onLogout()} data-testid="logout">
+            Log out
+          </button>
+        </span>
+      </header>
+
+      <section className="chat card" aria-label="Chat with SkyDesk">
+        <div className="messages" data-testid="chat-messages" aria-live="polite">
+          <div className="message skydesk">
+            <p>Hi {session.name}, I'm SkyDesk. I can look up, book, change or cancel your
+              flights, add bags, and help when a flight went wrong. How can I help?</p>
+          </div>
+          {messages.map((message, i) => (
+            <div key={i} className={`message ${message.role}`} data-testid="message"
+                 data-role={message.role}>
+              {message.role === 'skydesk' ? formatText(message.text) : <p>{message.text}</p>}
+            </div>
+          ))}
+          {thinking && (
+            <div className="message skydesk thinking" data-testid="thinking">
+              <p>SkyDesk is thinking<span className="dots" aria-hidden="true" /></p>
+            </div>
+          )}
+          {error && <p className="error" role="alert" data-testid="chat-error">{error}</p>}
+          <div ref={endRef} />
+        </div>
+
+        <form className="composer" onSubmit={send}>
+          <textarea
+            ref={inputRef}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={onKeyDown}
+            placeholder="Type your message…"
+            rows={2}
+            disabled={thinking}
+            autoFocus
+            aria-label="Your message"
+            data-testid="chat-input"
+          />
+          <button type="submit" disabled={thinking || !draft.trim()} data-testid="send">
+            Send
+          </button>
+        </form>
+      </section>
+    </main>
+  )
+}

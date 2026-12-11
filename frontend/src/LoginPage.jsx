@@ -3,7 +3,7 @@ import { callApi } from './api.js'
 
 const EMPTY_FORM = { first_name: '', last_name: '', email: '', dob: '', password: '' }
 
-export default function LoginPage({ onLogin }) {
+export default function LoginPage({ onLogin, notice }) {
   const [demos, setDemos] = useState([])
   const [mode, setMode] = useState('signup')  // 'signup' or 'login'
   const [form, setForm] = useState(EMPTY_FORM)
@@ -44,6 +44,8 @@ export default function LoginPage({ onLogin }) {
         Chat with SkyDesk, the support agent of a made-up airline. It can look up, book, change
         and cancel flights, and it follows the airline's rules.
       </p>
+
+      {notice && <p className="notice" role="status" data-testid="login-notice">{notice}</p>}
 
       <div className="columns">
         <section className="card">
