@@ -790,3 +790,13 @@ The two general fixes from the last reading pass (the user's choice):
   leave other people's bookings alone unless asked by name (task 42 cancelled one).
 129 tests pass (2 new), official answers clean.
 
+## 2026-12-12: Tasks 20 and 42 rerun; flight times in bookings; ask which clashing booking
+
+Run of tasks 20 and 42 only (reasoning low, no DeepEval): 20 passed (one search over all three
+New York airports found the $255 trip); 42 failed: it left SE9KEL (other passengers) alone and
+cancelled HSR97W, but would not cancel FDZ0T5 because the booking lookup had no flight times.
+Fixes (general): `get_reservation` flights now include `departs_at`, `arrives_at`,
+`arrives_next_day`; and, by the user's choice, when the customer's bookings clash SkyDesk lists
+them (route, date, times) and asks which to cancel or change, and only if asked to decide says
+which don't fit the plans given. Task 42 rerun alone: passed. 129 tests pass, official answers clean.
+

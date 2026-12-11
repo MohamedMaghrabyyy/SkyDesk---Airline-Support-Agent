@@ -80,8 +80,8 @@ def find_reservation(connection, user_id: str, reservation_id: str) -> tuple[dic
         raise ValueError(f"Booking {reservation_id} not found.")
     reservation = dict(row)
     reservation["flights"] = [dict(flight) for flight in connection.execute(text("""
-        SELECT rf.position, rf.flight_number, f.origin, f.destination, rf.date, rf.price,
-               fd.status
+        SELECT rf.position, rf.flight_number, f.origin, f.destination, rf.date,
+               f.departs_at, f.arrives_at, f.arrives_next_day, rf.price, fd.status
         FROM reservation_flights rf
         JOIN flights f USING (flight_number)
         JOIN flight_dates fd USING (flight_number, date)
