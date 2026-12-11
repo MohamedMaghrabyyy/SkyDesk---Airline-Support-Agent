@@ -47,9 +47,9 @@ the policy) and 20 held-out tasks (13 act, 7 refuse) kept unseen until the final
 | + confirmation switch, code does the math | build 29 | 6/12 | 16/17 | 22/29 (76%) |
 | + reasoning (effort low) | build 29 | 7/12 | 16/17 | 23/29 (79%) |
 | + card brand, airport check, date direction | build 29 | 9/12 | 17/17 | **26/29 (90%)** |
-| Final, no reasoning | held-out 20 | 5/13 | 7/7 | 12/20 (60%) |
-| Final, reasoning low | held-out 20 | 8/13 | 7/7 | 15/20 (75%) |
-| **Final after fixes** | held-out 20 | 9/13 | 7/7 | **16/20 (80%)** |
+| Final, no reasoning (before final fixes) | held-out 20 | 5/13 | 7/7 | 12/20 (60%) |
+| Final, reasoning low (before final fixes) | held-out 20 | 8/13 | 7/7 | 15/20 (75%) |
+| **Final after final fixes** | held-out 20 | 9/13 | 7/7 | **16/20 (80%)** |
 
 The biggest single
 gain came from moving the rules into code. Refusing is now reliable; acting correctly is the
