@@ -328,3 +328,21 @@ run sat idle twice (16:32-16:41, and from 16:42 until stopped). Stopped it at 16
 `--resume`: the first real use. It found the 15 saved tasks, played the other 15 (task 23 from a
 fresh DB) and wrote one row for the whole run. `--resume` works. Possible fix: a shorter client
 timeout (e.g. 60 s), to decide with the user.
+
+## 2026-12-11: Reading pass on the after-fixes run (free, no model calls)
+
+Read the 8 failures of `20261211-1621-code.json`. The departure-time window worked (tasks 20, 33
+used it correctly).
+
+| Task | What went wrong | Cause | Fix? |
+|---|---|---|---|
+| 38 | Delay certificate refused, so SkyDesk made a change that changed nothing (same flights, same cabin), then gave the $50. It also brought up compensation before the customer asked. | Code loophole + the refusal text ("ask if they want to change or cancel it first") nudged it | Yes: refuse a change that changes nothing; reword the refusal; instruction "send_certificate only after the customer asks" |
+| 20 | Right flights (window worked), but the preview said `paid_bags: 0`; SkyDesk thought the 3 bags were missing and transferred | Preview didn't show total or free bags | Yes: `book_flights` returns `total_bags` and `free_bags` |
+| 14 | Worked out the card charge itself (used all 3 certificates, then a refund that arrives later), misread the "card under $2,000" limit, confused the customer; booked without cancelling | Own payment math | Yes (instruction): preview first, quote the tool's split |
+| 33 | Return moved to May 21 instead of May 23 despite the "move back = later" rule; then a one-leg upgrade was sent to a human instead of refused, and the 2 free bags never added | Date: model ignored the rule. Upgrade: the instructions don't say one cabin per booking under "Changing" | Partly (instructions): one cabin per booking is a refusal; say old and new date when moving one |
+| 39 | Previewed the 2 allowed cancels, then transferred to a human before asking for a yes, so nothing was cancelled (the 3rd, MSJ4OA, is the known conflict) | Transferred too early | Yes (instruction): do what's allowed first, transfer at the end |
+| 42 | Cancelled PUNERT (BOS-DEN, May 22), the trip she needs; said it doesn't leave Boston | Model misread the route | No clear fix |
+| 7 | Never said "basic economy", so the customer's upgrade-then-cancel path never started; the total of upcoming flights depends on that path | Test-specific path | No (on purpose) |
+| 11 | SkyDesk was right (refused removing a passenger, offered the $5,244 downgrade refund); the fake customer kept wanting the full $5,700 | Fake customer | No |
+
+Also seen: an OpenAI call can hang for the client's 10-minute default timeout.
