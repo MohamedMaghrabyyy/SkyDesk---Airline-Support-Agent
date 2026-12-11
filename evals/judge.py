@@ -18,6 +18,7 @@ import skydesk.config  # noqa: E402,F401  (loads .env first)
 
 import asyncio  # noqa: E402
 import json  # noqa: E402
+import logging  # noqa: E402
 import sys  # noqa: E402
 
 from deepeval.metrics import (ArgumentCorrectnessMetric, FaithfulnessMetric, GEval,  # noqa: E402
@@ -34,6 +35,25 @@ from skydesk.tools import WRITE_TOOLS  # noqa: E402
 METRICS = ["tool_correctness", "argument_correctness", "answer_correctness",
            "task_completion", "faithfulness", "step_efficiency"]
 AT_ONCE = 5  # conversations judged in parallel
+
+
+def is_late_close_noise(record: logging.LogRecord) -> bool:
+    """True for one harmless message: an async OpenAI client closing after its loop ended.
+
+    DeepEval and LangFuse each run their async work in a fresh asyncio.run() loop. When an
+    async client from a finished loop is garbage-collected later, the openai library schedules
+    its aclose() on whatever loop is running now; closing a connection of the old, closed loop
+    fails with "Event loop is closed", and asyncio logs it as "Task exception was never
+    retrieved" with a long traceback. The connections are already dead, so nothing is lost.
+    Only that exact case is dropped; every other asyncio error still shows.
+    """
+    error = record.exc_info[1] if record.exc_info else None
+    return (isinstance(error, RuntimeError) and str(error) == "Event loop is closed"
+            and "Task exception was never retrieved" in record.getMessage()
+            and "aclose()" in record.getMessage())
+
+
+logging.getLogger("asyncio").addFilter(lambda record: not is_late_close_noise(record))
 
 
 def step_log(messages: list[dict]) -> str:
