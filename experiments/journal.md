@@ -138,3 +138,29 @@ Problems during the run:
 - The safety filter flagged 6 more tasks, all passed on replay.
 - One batch of LangFuse trace data failed to send (OpenTelemetry export timeout, 03:29): a few
   traces from early run 3 may be incomplete in LangFuse. Scores and local files are complete.
+
+## 2026-12-11: Can gpt-6-luna reason while calling tools?
+
+SkyDesk runs with `reasoning_effort="none"`; the `analysis` field is our cheap stand-in. Tested
+with two tiny calls (under $0.01):
+
+| API | Tools + reasoning `low` |
+|---|---|
+| Chat Completions (what SkyDesk uses) | Refused: "Function tools with reasoning_effort are not supported for gpt-6-luna in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'." |
+| Responses API | Works |
+
+So real reasoning is possible, but only by moving `run_agent` to the Responses API (a large
+change: message format, conversation memory, tests, `judge.py`). Decision: not now. First the
+cheap Step 6 fixes; if "should act" stays poor, try Responses + `low` reasoning as its own
+30 x 3 setup (the design doc's fallback). It could also turn Experiment 2 into "analysis vs real
+reasoning".
+
+## 2026-12-11: Fix: extra text after the JSON answer no longer crashes
+
+The crash from Step 4 (run 2, task 1): the model wrote a complete JSON answer and then a second
+line, and `json.loads` refused it. `run_agent` now reads only the first JSON object
+(`read_answer` in `agent.py`, using `json.JSONDecoder().raw_decode`), logs a warning, and saves
+only that object in the history, so the next model call and `evals/judge.py` never see the extra
+text. New test in `tests/test_agent.py`; 84 tests pass. Conversations without extra text behave
+exactly as before, so earlier results stay comparable; from now on such a conversation is scored
+instead of counted as crashed.

@@ -131,6 +131,21 @@ def to_dict(message) -> dict:
     return saved
 
 
+def read_answer(content: str, messages: list[dict]) -> tuple[dict, list[dict]]:
+    """The final answer: the first JSON object in the reply.
+
+    Rarely the model writes a complete answer and then keeps going (a second line after the
+    closing brace). json.loads would crash on that, so read only the first object, log a
+    warning, and save only that object, so later reads of the history (the next model call,
+    evals/judge.py) never see the extra text.
+    """
+    answer, end = json.JSONDecoder().raw_decode(content)
+    if content[end:].strip():
+        log.warning("SkyDesk's answer had extra text after the JSON; kept only the first object")
+        messages[-1]["content"] = content[:end]
+    return answer, messages
+
+
 def run_agent(client, handlers: dict, instructions: str, history: list[dict],
               answer_format: dict = ANSWER_FORMAT) -> tuple[dict, list[dict]]:
     """Returns ({"analysis", "answer"}, the full message list including tool calls/results)."""
@@ -151,7 +166,7 @@ def run_agent(client, handlers: dict, instructions: str, history: list[dict],
         if not message.tool_calls:
             if not message.content:
                 raise RuntimeError("The model returned no answer")
-            return json.loads(message.content), messages
+            return read_answer(message.content, messages)
 
         for call in message.tool_calls:
             log.info("round %d: tool %s", round_number, call.function.name)

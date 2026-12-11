@@ -72,6 +72,16 @@ def test_answer_without_tools():
     assert client.sent[0]["model"] == "fake-model"
 
 
+def test_extra_text_after_the_answer_is_ignored(caplog):
+    # Seen in a real eval run: a complete JSON answer, then a second line.
+    first = json.dumps({"analysis": "-", "answer": "Hello!"})
+    reply = SimpleNamespace(content=first + '\n{"analysis": "again"}', tool_calls=None)
+    answer, messages = run_agent(FakeClient([reply]), HANDLERS, "instructions", HELLO)
+    assert answer == {"analysis": "-", "answer": "Hello!"}
+    assert messages[-1]["content"] == first  # the saved history holds only the first object
+    assert "extra text" in caplog.text
+
+
 def test_one_tool_call():
     client = FakeClient([
         asks_for(tool_call("c1", "get_reservation", reservation_id="ABC123")),
