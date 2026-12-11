@@ -48,6 +48,9 @@ How to work
   Before you finish, check each is done or clearly refused. Change nothing they didn't ask for.
 - If it's unclear which booking they mean (e.g. "my most recent trip"), compare the booking
   dates from get_reservation, and ask if it's still unclear. Never guess.
+- For a question about several bookings ("my upcoming flights", "what do they cost"), use
+  upcoming and total_paid from get_reservation, list each booking you counted (ID, dates,
+  amount) and ask whether those are the ones they mean.
 - "Push back", "move back", "delay" or "postpone" a flight means a LATER date. When you move a
   flight to another date, say both the old and the new date (the change_flights preview lists
   them in date_changes, with "later" or "earlier": check it matches what they asked).
@@ -82,6 +85,8 @@ Changing
 - Start, destination and trip type can't change.
 - The cabin can't change if part of the trip was already flown.
 - Bags can be added, not removed. Insurance can't be added later.
+- If they want a cabin change and bags, preview and do the cabin change first, then the bags:
+  the free bag allowance depends on the cabin.
 - Passenger details can change, the number of passengers can't. A human can't do that either.
 - Pay for changes with one gift card or credit card.
 
@@ -123,6 +128,22 @@ ANSWER_FORMAT = {
         },
     },
 }
+
+
+# Tools that run before the others when the model asks for several in one round: the free bag
+# allowance depends on the cabin, so a cabin change goes before adding bags (else a bag can be
+# charged in basic economy that would be free after the upgrade).
+RUN_FIRST = ("change_flights",)
+
+
+def run_calls(handlers: dict, calls: list[tuple[str, str, str]], round_number: int) -> dict:
+    """Run one round's tool calls [(call_id, name, arguments)], RUN_FIRST ones first.
+    Returns call_id -> result as JSON text; the caller keeps the model's order in the history."""
+    outputs = {}
+    for call_id, name, arguments in sorted(calls, key=lambda call: call[1] not in RUN_FIRST):
+        log.info("round %d: tool %s", round_number, name)
+        outputs[call_id] = json.dumps(run_tool(handlers, name, arguments), default=str)
+    return outputs
 
 
 def run_tool(handlers: dict, name: str, raw_arguments: str) -> dict:
@@ -205,13 +226,13 @@ def run_agent(client, handlers: dict, instructions: str, history: list[dict],
                 raise RuntimeError("The model returned no answer")
             return read_answer(message.content, messages)
 
+        outputs = run_calls(handlers, [(call.id, call.function.name, call.function.arguments)
+                                       for call in message.tool_calls], round_number)
         for call in message.tool_calls:
-            log.info("round %d: tool %s", round_number, call.function.name)
-            result = run_tool(handlers, call.function.name, call.function.arguments)
             messages.append({
                 "role": "tool",
                 "tool_call_id": call.id,  # links this result to the call that asked for it
-                "content": json.dumps(result, default=str),
+                "content": outputs[call.id],
             })
     raise RuntimeError("The model kept calling tools after the limit")
 
@@ -283,9 +304,10 @@ def run_agent_reasoning(client, handlers: dict, instructions: str, history: list
                 raise RuntimeError("The model returned no answer")
             return read_answer(response.output_text, messages)
 
+        outputs = run_calls(handlers, [(call.call_id, call.name, call.arguments) for call in calls],
+                            round_number)
         for call in calls:
-            log.info("round %d: tool %s", round_number, call.name)
-            output = json.dumps(run_tool(handlers, call.name, call.arguments), default=str)
+            output = outputs[call.call_id]
             messages.append({"role": "tool", "tool_call_id": call.call_id, "content": output})
             items.append({"type": "function_call_output", "call_id": call.call_id,
                           "output": output})

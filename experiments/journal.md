@@ -551,3 +551,16 @@ same count as before (26/29 run), but different tasks:
   changes the cabin first. Possible fix: change the cabin before adding bags, because the free
   allowance depends on the cabin.
 - 7: still fails (the total of upcoming flights).
+
+## 2026-12-11: Fixes: cabin before bags, upcoming bookings and what was paid
+
+From the payment-method check run (build tasks only):
+
+| Fix | What changed | Aimed at |
+|---|---|---|
+| Cabin before bags (code) | When the model asks for several tools in one round, `change_flights` runs first (`RUN_FIRST` / `run_calls` in `agent.py`, both API paths); the history keeps the model's order. | 17: bags added in basic economy cost $50, free after the upgrade |
+| Cabin before bags (instruction) | Preview and do the cabin change first, then the bags. | 17 |
+| Upcoming and paid (code) | `get_reservation` returns `upcoming` (active, with a flight that hasn't left) and `total_paid` (payments minus refunds). | 7: total of upcoming flights ($1,628 = the four upcoming bookings' payments) |
+| Several bookings (instruction) | For a question about several bookings, list each one counted (ID, dates, amount) and ask whether those are the ones meant. | 7 |
+
+113 tests pass, `evals/official.py` clean, `evals/score.py` ok. No eval run yet.

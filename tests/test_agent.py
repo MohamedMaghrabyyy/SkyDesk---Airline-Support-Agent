@@ -152,7 +152,7 @@ def test_every_tool_named_in_the_instructions_exists():
     assert named, "expected the instructions to name some tools"
     # Fields of tool results the instructions point to (search_flights, get_reservation).
     result_fields = {"cheapest_option_per_cabin", "fastest_option", "free_bags", "paid_bags",
-                     "date_changes", "original_payment_method"}
+                     "date_changes", "original_payment_method", "total_paid"}
     assert named <= {tool["function"]["name"] for tool in TOOLS} | result_fields
 
 
@@ -231,3 +231,14 @@ def test_reasoning_off_by_default_uses_chat_completions():
     client = FakeClient([answers("Hi!")])
     run_agent(client, HANDLERS, "instructions", HELLO)
     assert client.sent[0]["reasoning_effort"] == "none"
+
+
+def test_a_cabin_change_runs_before_bags_but_history_keeps_the_order():
+    ran = []
+    handlers = {"add_bags": lambda **kw: ran.append("add_bags") or {"done": True},
+                "change_flights": lambda **kw: ran.append("change_flights") or {"done": True}}
+    client = FakeClient([asks_for(tool_call("c1", "add_bags"), tool_call("c2", "change_flights")),
+                         answers("Done.")])
+    _, messages = run_agent(client, handlers, "instructions", HELLO)
+    assert ran == ["change_flights", "add_bags"]
+    assert [m["tool_call_id"] for m in messages if m["role"] == "tool"] == ["c1", "c2"]

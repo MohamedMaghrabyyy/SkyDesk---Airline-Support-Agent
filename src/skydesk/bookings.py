@@ -157,6 +157,11 @@ def get_reservation(engine, user_id: str, reservation_id: str) -> dict:
             connection, user_id, reservation["payments"])
     reservation["free_bags"] = bag_allowance(membership, reservation["cabin"],
                                              len(reservation["passengers"]))
+    # For questions about several bookings ("my upcoming flights, and their total"):
+    # still active with a flight that hasn't left, and what was paid (refunds taken off).
+    reservation["upcoming"] = reservation["status"] == "active" and any(
+        status not in TAKEN_OFF | {"cancelled"} for status in statuses)
+    reservation["total_paid"] = sum(payment["amount"] for payment in reservation["payments"])
     if policy_checks_on():  # a policy.md rule, so not shown in the rules-in-prompt setup
         reservation["cancellation"] = (
             "Already cancelled." if reservation["status"] == "cancelled"

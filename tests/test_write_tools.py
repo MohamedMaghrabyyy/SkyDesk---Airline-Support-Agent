@@ -281,3 +281,10 @@ def test_original_payment_method_skips_a_used_certificate(engine):
                           payment_ids=["certificate_4856383", "credit_card_4421486"])
     booking = get_reservation(engine, "mia_li_3668", result["reservation_id"])
     assert booking["original_payment_method"] == "credit_card_4421486"
+
+
+def test_reservation_says_if_upcoming_and_what_was_paid(engine):
+    upcoming = get_reservation(engine, "daiki_muller_1116", "XEHM4B")
+    flown = get_reservation(engine, "daiki_muller_1116", "9MRJD4")
+    assert (upcoming["upcoming"], upcoming["total_paid"]) == (True, 296)
+    assert flown["upcoming"] is False
