@@ -15,6 +15,7 @@ CREATE TABLE payment_methods (
     source     TEXT NOT NULL CHECK (source IN ('credit_card', 'gift_card', 'certificate')),
     balance    NUMERIC(10, 2) CHECK (balance >= 0),
     last_four  TEXT,
+    brand      TEXT,  -- credit cards only: visa, mastercard, ...
     CHECK ((source = 'credit_card') = (balance IS NULL))
 );
 

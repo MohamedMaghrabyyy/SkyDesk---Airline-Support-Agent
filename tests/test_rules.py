@@ -1,9 +1,9 @@
 """Tests for rules.py. No database, no SkyDesk: just inputs and expected answers."""
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 
-from skydesk.rules import NOW, check_cancel, check_route, paid_bags, split_payment
+from skydesk.rules import NOW, check_cancel, check_route, date_moves, paid_bags, split_payment
 
 
 # ---------- paid_bags: how many bags cost extra ----------
@@ -96,3 +96,18 @@ def test_four_gift_cards_is_too_many():
     cards = [{**GIFT_100, "payment_id": f"gift_card_{i}"} for i in range(4)]
     with pytest.raises(ValueError, match="At most"):
         split_payment(300, cards)
+
+
+def test_date_moves_say_earlier_or_later_per_part():
+    there, back = ("IAH", "SFO"), ("SFO", "IAH")
+    old = [(there, date(2024, 5, 18)), (back, date(2024, 5, 22))]
+    new = [(there, date(2024, 5, 19)), (back, date(2024, 5, 21))]
+    assert [(m["part"], m["move"]) for m in date_moves("SFO", old, new)] == [
+        ("outbound", "1 day later"), ("return", "1 day earlier")]
+
+
+def test_date_moves_with_a_stopover_use_the_first_flight_of_each_part():
+    old = [(("JFK", "ATL"), date(2024, 5, 20)), (("ATL", "SEA"), date(2024, 5, 20))]
+    new = [(("JFK", "SEA"), date(2024, 5, 20))]
+    assert date_moves("SEA", old, new) == [
+        {"part": "outbound", "from": date(2024, 5, 20), "to": date(2024, 5, 20), "move": "same day"}]

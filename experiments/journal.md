@@ -473,3 +473,17 @@ the policy; it failed in all 8 runs, never crashed), so the build set is 29 task
 with crashes: 54/85 completed x 29 = 18.4. `setups.md` / `results.md` stay as recorded. The
 DeepEval table still averages all 30 conversations. Also noted there: argument correctness is
 unreliable (scores 0 on passed conversations; the judge never sees the lookups).
+
+## 2026-12-11: Three fixes after Phase 4 (bugs a live customer would hit)
+
+From the build-task failures (never the held-out ones), by the user's OK:
+
+| Fix | What changed | Aimed at |
+|---|---|---|
+| Card brand | `payment_methods.brand` (from `db.json`), shown by `get_my_profile`. Schema + loader changed; `airline` reloaded and `airline_clean` re-made. | 14, 23 ("my Mastercard") |
+| City codes | `search_flights` refuses an unknown airport with the list of airport codes and cities ("NYC" -> JFK, LGA, EWR), instead of an empty result. Always on (valid data). | 20 (searched "NYC", found nothing) |
+| Date direction | The `change_flights` preview returns `date_changes` per trip part: from, to, "1 day later/earlier" (`rules.date_moves`). Instruction: check it matches what the customer asked. | 33, 34 ("move back" became earlier) |
+
+109 tests pass, `evals/official.py` clean, `evals/score.py` ok. Phase 4's reported numbers stay
+as they are. Check run: all 30 x 1 with reasoning low, the same setup as the last build run, so
+the only difference is these fixes.

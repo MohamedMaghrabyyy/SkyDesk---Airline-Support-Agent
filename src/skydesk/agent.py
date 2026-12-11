@@ -49,7 +49,8 @@ How to work
 - If it's unclear which booking they mean (e.g. "my most recent trip"), compare the booking
   dates from get_reservation, and ask if it's still unclear. Never guess.
 - "Push back", "move back", "delay" or "postpone" a flight means a LATER date. When you move a
-  flight to another date, say both the old and the new date.
+  flight to another date, say both the old and the new date (the change_flights preview lists
+  them in date_changes, with "later" or "earlier": check it matches what they asked).
 - Never choose a payment method yourself. Ask which one to use, unless the customer already
   said (e.g. "my gift card with the smallest balance": then pick it from get_my_profile).
 - For "cheapest" or "fastest", use cheapest_option_per_cabin and fastest_option from

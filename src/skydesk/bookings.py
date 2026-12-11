@@ -33,6 +33,7 @@ from skydesk.rules import (
     cancel_rule,
     check_cancel,
     check_route,
+    date_moves,
     free_bags_each,
     paid_bags,
     split_payment,
@@ -110,7 +111,7 @@ def get_my_profile(engine, user_id: str) -> dict:
         if user is None:
             raise ValueError("Customer not found.")
         methods = connection.execute(
-            text("SELECT payment_id, source, balance, last_four FROM payment_methods "
+            text("SELECT payment_id, source, balance, last_four, brand FROM payment_methods "
                  "WHERE user_id = :uid ORDER BY payment_id"),
             {"uid": user_id},
         ).mappings()
@@ -148,6 +149,24 @@ def get_reservation(engine, user_id: str, reservation_id: str) -> dict:
     return plain(reservation)
 
 
+# The airports this airline flies to, with their cities, so a city name or city code
+# ("NYC") gets a clear answer instead of an empty search.
+AIRPORT_CITIES = {
+    "ATL": "Atlanta", "BOS": "Boston", "CLT": "Charlotte", "DEN": "Denver", "DFW": "Dallas",
+    "DTW": "Detroit", "EWR": "Newark (New York area)", "IAH": "Houston", "JFK": "New York",
+    "LAS": "Las Vegas", "LAX": "Los Angeles", "LGA": "New York", "MCO": "Orlando",
+    "MIA": "Miami", "MSP": "Minneapolis", "ORD": "Chicago", "PHL": "Philadelphia",
+    "PHX": "Phoenix", "SEA": "Seattle", "SFO": "San Francisco",
+}
+
+
+def check_airport(code: str) -> None:
+    if code not in AIRPORT_CITIES:
+        listed = ", ".join(f"{airport} ({city})" for airport, city in AIRPORT_CITIES.items())
+        raise ValueError(f"No airport called {code}. Search with an airport code: {listed}. "
+                         "For a city with several airports, search each one.")
+
+
 BOOKABLE = text("""
     SELECT f.flight_number, f.origin, f.destination, fd.date,
            f.departs_at, f.arrives_at, f.arrives_next_day,
@@ -178,6 +197,8 @@ def search_flights(engine, user_id: str, origin: str, destination: str, date: st
     day = parse_date(date)
     earliest, latest = parse_clock(departs_after), parse_clock(departs_before)
     origin, destination = origin.upper(), destination.upper()
+    check_airport(origin)
+    check_airport(destination)
     with engine.connect() as connection:
         rows = connection.execute(BOOKABLE, {
             "day": day, "next_day": day + timedelta(days=1),
@@ -531,6 +552,9 @@ def change_flights(engine, user_id: str, reservation_id: str, cabin: str, flight
                              "already has.")
         flown = [key for key, f in old.items() if f["status"] in TAKEN_OFF]
         legs = flight_legs(connection, [{"flight_number": n} for n, _ in wanted])
+        old_legs = flight_legs(connection, [{"flight_number": n} for n, _ in old])
+        old_trip = list(zip(old_legs, [day for _, day in old]))
+        new_trip = list(zip(legs, [day for _, day in wanted]))
         if policy_checks_on():
             if flights_changed and reservation["cabin"] == "basic_economy":
                 raise ValueError("Basic economy flights can't be changed. The cabin can be.")
@@ -568,6 +592,7 @@ def change_flights(engine, user_id: str, reservation_id: str, cabin: str, flight
         "flights": [{"flight_number": n, "date": d, "price": p}
                     for (n, d), p in zip(wanted, new_prices)],
         "price_difference": difference, "payment_id": payment_id,
+        "date_changes": date_moves(reservation["destination"], old_trip, new_trip),
     })
 
 

@@ -246,3 +246,26 @@ def test_silver_with_cancelled_flight_gets_100_per_passenger(engine):
 def test_no_certificate_for_a_delay_that_didnt_happen(engine):
     with pytest.raises(ValueError, match="No flight in this booking is delayed"):
         send_certificate(engine, "isabella_anderson_9682", "QDGWHB", "delayed")
+
+
+def test_change_preview_says_which_way_each_date_moves(engine):
+    result = change_flights(engine, "yara_garcia_1905", "HXDUBJ", cabin="economy",
+                            flights=[{"flight_number": "HAT072", "date": "2024-05-19"},
+                                     {"flight_number": "HAT278", "date": "2024-05-23"}],
+                            payment_id="gift_card_6941833", save=False)
+    assert result["date_changes"] == [
+        {"part": "outbound", "from": "2024-05-18", "to": "2024-05-19", "move": "1 day later"},
+        {"part": "return", "from": "2024-05-22", "to": "2024-05-23", "move": "1 day later"},
+    ]
+
+
+def test_search_with_a_city_code_names_the_airports(engine):
+    with pytest.raises(ValueError, match=r"No airport called NYC.*JFK \(New York\)"):
+        search_flights(engine, "mia_li_3668", "NYC", "SEA", "2024-05-20")
+
+
+def test_profile_shows_the_card_brand(engine):
+    cards = {m["last_four"]: m["brand"]
+             for m in get_my_profile(engine, "mohamed_silva_9265")["payment_methods"]
+             if m["source"] == "credit_card"}
+    assert cards == {"9363": "mastercard", "2395": "visa"}

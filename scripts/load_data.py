@@ -37,6 +37,7 @@ def build_rows(db: dict, password_hash: str) -> dict[str, list[dict]]:
                 "source": method["source"],
                 "balance": method.get("amount"),
                 "last_four": method.get("last_four"),
+                "brand": method.get("brand"),
             })
     for number, flight in db["flights"].items():
         arrival = flight["scheduled_arrival_time_est"]

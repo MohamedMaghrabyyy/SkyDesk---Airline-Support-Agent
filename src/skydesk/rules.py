@@ -54,6 +54,31 @@ def check_route(origin: str, destination: str, trip_type: str, legs: list[tuple[
         raise ValueError(f"These flights don't make a {trip_type} from {origin} to {destination}.")
 
 
+def trip_parts(destination: str, flights: list) -> list[list]:
+    """[outbound, return] of an itinerary given as [((origin, destination), date), ...]:
+    the outbound ends with the first flight that lands at the trip's destination."""
+    for index, ((_, arrives), _) in enumerate(flights):
+        if arrives == destination:
+            return [flights[:index + 1], flights[index + 1:]]
+    return [flights, []]
+
+
+def date_moves(destination: str, old: list, new: list) -> list[dict]:
+    """How each part of the trip moves in time, so nobody has to work out earlier vs later.
+    old/new: [((origin, destination), date), ...]."""
+    moves = []
+    for part, before, after in zip(("outbound", "return"), trip_parts(destination, old),
+                                   trip_parts(destination, new)):
+        if not before or not after:
+            continue
+        days = (after[0][1] - before[0][1]).days
+        size = f"{abs(days)} day{'' if abs(days) == 1 else 's'}"
+        moves.append({"part": part, "from": before[0][1], "to": after[0][1],
+                      "move": "same day" if days == 0 else
+                              f"{size} {'later' if days > 0 else 'earlier'}"})
+    return moves
+
+
 def split_payment(total: int, methods: list[dict], limit_methods: bool = True) -> list[tuple[str, int]]:
     """Use the methods up in order. limit_methods=False skips the policy's count limit
     (Experiment 1 only); running short is always checked."""
