@@ -6,6 +6,7 @@ POST /demo-login     -> {token, name}, only for those 3 (no password needed)
 POST /signup  -> {token, name}
 POST /login   -> {token, name}
 POST /chat    (needs "Authorization: Bearer <token>") -> {answer}
+GET  /reservations (needs the token) -> {reservations, payment_methods} for the bookings panel
 
 Every chat message is traced in LangFuse: one "skydesk-chat" trace per message, with each
 model call and each tool run inside it.
@@ -25,7 +26,7 @@ from sqlalchemy.exc import IntegrityError
 
 from skydesk.auth import (create_customer, create_token, current_user_id, find_customer,
                           password_is_right)
-from skydesk.bookings import policy_checks_on
+from skydesk.bookings import my_bookings, policy_checks_on
 from skydesk.conversation import answer_message
 from skydesk.db import get_engine
 
@@ -139,3 +140,9 @@ def reply(user_id: str, conversation_id: str, message: str) -> dict:
 def chat(request: ChatRequest, user_id: str = Depends(current_user_id)) -> dict:
     # user_id comes only from the token, never from the request body.
     return reply(user_id, request.conversation_id, request.message)
+
+
+@app.get("/reservations")
+def reservations(user_id: str = Depends(current_user_id)) -> dict:
+    # Like /chat: the customer comes only from the token, so nobody can list someone else's.
+    return my_bookings(engine, user_id)

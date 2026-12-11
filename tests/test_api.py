@@ -135,3 +135,33 @@ def test_the_website_may_call_the_api(web):
     response = web.options("/login", headers={"Origin": "http://localhost:5173",
                                               "Access-Control-Request-Method": "POST"})
     assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+def bookings(web, token):
+    return web.get("/reservations", headers={"Authorization": f"Bearer {token}"})
+
+
+def test_bookings_panel_shows_only_my_bookings(web, engine):
+    token = login(web).json()["token"]
+    panel = bookings(web, token).json()
+    ids = {booking["reservation_id"] for booking in panel["reservations"]}
+    assert ids == set(get_my_profile(engine, "mia_li_3668")["reservation_ids"])
+    assert "4WQ150" not in ids  # Chen's booking
+    assert all(method["payment_id"] for method in panel["payment_methods"])
+    upcoming = [booking["upcoming"] for booking in panel["reservations"]]
+    assert upcoming == sorted(upcoming, reverse=True)  # upcoming ones first
+
+
+def test_bookings_panel_needs_a_login(web):
+    assert web.get("/reservations").status_code in (401, 403)
+    assert bookings(web, "not a token").status_code == 401
+
+
+def test_bookings_panel_shows_a_change(web, engine):
+    from skydesk.bookings import cancel_reservation
+    token = login(web).json()["token"]
+    before = {b["reservation_id"]: b for b in bookings(web, token).json()["reservations"]}
+    assert before["NO6JO3"]["status"] == "active"
+    cancel_reservation(engine, "mia_li_3668", "NO6JO3", "change_of_plan")
+    after = {b["reservation_id"]: b for b in bookings(web, token).json()["reservations"]}
+    assert after["NO6JO3"]["status"] == "cancelled" and not after["NO6JO3"]["upcoming"]

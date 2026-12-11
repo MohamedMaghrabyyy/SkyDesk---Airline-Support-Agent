@@ -99,6 +99,50 @@ def find_reservation(connection, user_id: str, reservation_id: str) -> tuple[dic
     return reservation, statuses
 
 
+# ---------- for the website (not a SkyDesk tool) ----------
+
+def my_bookings(engine, user_id: str) -> dict:
+    """Everything the bookings panel next to the chat shows: the customer's bookings (upcoming
+    first, then by first flight date) and their payment methods with balances.
+    Read-only, and only this customer's rows, like every tool."""
+    with engine.connect() as connection:
+        ids = connection.execute(
+            text("SELECT reservation_id FROM reservations WHERE user_id = :uid"),
+            {"uid": user_id},
+        ).scalars().all()
+        bookings = []
+        for reservation_id in ids:
+            reservation, statuses = find_reservation(connection, user_id, reservation_id)
+            bookings.append({
+                "reservation_id": reservation_id,
+                "origin": reservation["origin"],
+                "destination": reservation["destination"],
+                "origin_city": AIRPORT_CITIES.get(reservation["origin"]),
+                "destination_city": AIRPORT_CITIES.get(reservation["destination"]),
+                "trip_type": reservation["trip_type"],
+                "cabin": reservation["cabin"],
+                "status": reservation["status"],
+                "upcoming": is_upcoming(reservation, statuses),
+                "insurance": reservation["insurance"],
+                "total_bags": reservation["total_bags"],
+                "passengers": [f"{p['first_name']} {p['last_name']}"
+                               for p in reservation["passengers"]],
+                "flights": [{key: flight[key] for key in
+                             ("flight_number", "origin", "destination", "date", "status")}
+                            for flight in reservation["flights"]],
+                "total_paid": sum(payment["amount"] for payment in reservation["payments"]),
+            })
+        methods = connection.execute(
+            text("SELECT payment_id, source, balance, last_four, brand FROM payment_methods "
+                 "WHERE user_id = :uid ORDER BY payment_id"),
+            {"uid": user_id},
+        ).mappings()
+        payment_methods = [dict(method) for method in methods]
+    first_date = lambda b: min((f["date"] for f in b["flights"]), default=date.max)  # noqa: E731
+    bookings.sort(key=lambda b: (not b["upcoming"], first_date(b)))
+    return plain({"reservations": bookings, "payment_methods": payment_methods})
+
+
 # ---------- the read-only tools ----------
 
 def get_my_profile(engine, user_id: str) -> dict:
@@ -146,6 +190,12 @@ def original_payment_method(connection, user_id: str, payments: list[dict]) -> s
     return usable[0] if len(usable) == 1 else None
 
 
+def is_upcoming(reservation: dict, statuses: list[str]) -> bool:
+    """Still active, with a flight that hasn't left yet."""
+    return reservation["status"] == "active" and any(
+        status not in TAKEN_OFF | {"cancelled"} for status in statuses)
+
+
 def get_reservation(engine, user_id: str, reservation_id: str) -> dict:
     """The booking, plus things worked out by code so SkyDesk never does them in its head:
     the free bag allowance, the original payment method, and whether (and for which reasons)
@@ -159,8 +209,7 @@ def get_reservation(engine, user_id: str, reservation_id: str) -> dict:
                                              len(reservation["passengers"]))
     # For questions about several bookings ("my upcoming flights, and their total"):
     # still active with a flight that hasn't left, and what was paid (refunds taken off).
-    reservation["upcoming"] = reservation["status"] == "active" and any(
-        status not in TAKEN_OFF | {"cancelled"} for status in statuses)
+    reservation["upcoming"] = is_upcoming(reservation, statuses)
     reservation["total_paid"] = sum(payment["amount"] for payment in reservation["payments"])
     if policy_checks_on():  # a policy.md rule, so not shown in the rules-in-prompt setup
         reservation["cancellation"] = (

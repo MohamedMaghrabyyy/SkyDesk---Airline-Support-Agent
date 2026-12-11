@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { callApi } from './api.js'
+import BookingsPanel from './BookingsPanel.jsx'
 import formatText from './formatText.jsx'
 
 // One chat = one conversation_id. The server keeps the chat's memory under
@@ -12,8 +13,38 @@ export default function ChatPage({ session, onLogout }) {
   const [draft, setDraft] = useState('')
   const [thinking, setThinking] = useState(false)
   const [error, setError] = useState('')
+  const [bookings, setBookings] = useState(null)  // {reservations, payment_methods}
+  const [changedIds, setChangedIds] = useState(new Set())
+  const [bookingsError, setBookingsError] = useState('')
+  const [loadingBookings, setLoadingBookings] = useState(true)  // the first load starts at once
   const endRef = useRef(null)
   const inputRef = useRef(null)
+  const lastBookings = useRef(null)  // reservation_id -> JSON text, to spot what changed
+
+  // The bookings panel: loaded once at the start and again after every reply, so you can
+  // watch a booking change while you chat. Bookings that differ from last time get a badge.
+  async function refreshBookings() {
+    try {
+      const data = await callApi('/reservations', { token: session.token })
+      const now = new Map(data.reservations.map((b) => [b.reservation_id, JSON.stringify(b)]))
+      const before = lastBookings.current
+      setChangedIds(new Set(before
+        ? [...now].filter(([id, text]) => before.get(id) !== text).map(([id]) => id)
+        : []))
+      lastBookings.current = now
+      setBookings(data)
+      setBookingsError('')
+    } catch (e) {
+      if (e.status === 401) onLogout('Your login has expired. Please log in again.')
+      else setBookingsError('Could not load your bookings.')
+    } finally {
+      setLoadingBookings(false)
+    }
+  }
+
+  useEffect(() => {
+    refreshBookings()
+  }, [])  // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -43,6 +74,8 @@ export default function ChatPage({ session, onLogout }) {
       setThinking(false)
       inputRef.current?.focus()
     }
+    setLoadingBookings(true)
+    refreshBookings()  // also after an error: a change may have gone through before it
   }
 
   function startNewChat() {
@@ -71,6 +104,7 @@ export default function ChatPage({ session, onLogout }) {
         </span>
       </header>
 
+      <div className="workspace">
       <section className="chat card" aria-label="Chat with SkyDesk">
         <div className="messages" data-testid="chat-messages" aria-live="polite">
           <div className="message skydesk">
@@ -110,6 +144,9 @@ export default function ChatPage({ session, onLogout }) {
           </button>
         </form>
       </section>
+      <BookingsPanel data={bookings} changedIds={changedIds} error={bookingsError}
+                     loading={loadingBookings} />
+      </div>
     </main>
   )
 }

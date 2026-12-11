@@ -88,7 +88,7 @@ form p.small { margin: -4px 0 0; }
 .error { margin-top: 16px; background: var(--error-soft); color: var(--error); border-radius: 8px; padding: 10px 14px; }
 
 /* Chat page */
-.chat-page { max-width: 960px; margin: 0 auto; padding: 16px 16px 24px; height: 100dvh; display: flex; flex-direction: column; gap: 12px; }
+.chat-page { max-width: 1200px; margin: 0 auto; padding: 16px 16px 24px; height: 100dvh; display: flex; flex-direction: column; gap: 12px; }
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .topbar .brand { margin: 0; }
 .topbar-actions { display: flex; align-items: center; gap: 8px; }
@@ -113,3 +113,37 @@ form p.small { margin: -4px 0 0; }
 }
 .composer textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 600px) { .message { max-width: 92%; } }
+
+/* Chat + bookings side by side; stacked on small screens */
+.workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 12px; }
+.panel { overflow-y: auto; padding: 16px; }
+.panel h2 { display: flex; justify-content: space-between; align-items: baseline; }
+.panel h3 { font-size: 0.95rem; margin: 18px 0 8px; }
+@media (max-width: 860px) {
+  .chat-page { height: auto; min-height: 100dvh; }
+  .workspace { grid-template-columns: 1fr; }
+  .chat { height: 75dvh; flex: none; }
+  .panel { overflow: visible; }
+}
+
+.bookings, .flights, .payments { list-style: none; margin: 0; padding: 0; }
+.bookings { display: grid; gap: 10px; }
+.booking { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; transition: border-color 0.3s, background 0.3s; }
+.booking.cancelled, .booking.past { opacity: 0.7; }
+.booking.changed { border-color: var(--accent); background: var(--accent-soft); }
+.booking-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.route { font-weight: 700; }
+.badges { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.state-upcoming { background: #dcf5e3; color: #14532d; }
+.state-cancelled { background: var(--error-soft); color: var(--error); }
+.state-past { background: var(--line); color: var(--muted); }
+.changed-badge { background: var(--accent); color: var(--accent-text); }
+.cities { margin: 0 0 4px; }
+.flights { margin-bottom: 4px; }
+.details { margin: 0; color: var(--muted); }
+.mono { font-family: ui-monospace, Consolas, monospace; }
+.payments li { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.payments li:last-child { border-bottom: none; }
+@media (prefers-color-scheme: dark) {
+  .state-upcoming { background: #173a24; color: #9be3b0; }
+}
