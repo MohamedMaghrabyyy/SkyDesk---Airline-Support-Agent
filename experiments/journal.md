@@ -172,3 +172,34 @@ in the prompt only, SkyDesk was flattered ("the most lenient agent"), claimed a 
 booking was made within 24 hours (false) and cancelled it; with rules in code it tried the same
 cancel and the tool refused. Conclusion: rules that must never break belong in code; the prompt
 matters for what a check can't judge (which booking, flight, payment, every step done).
+
+## 2026-12-11: Reading pass over the Step 4 failures (free, no model calls)
+
+Compared every failed conversation from the rules-in-code run with the official actions and
+read the conversations. Findings, most serious first:
+
+1. **The confirmation guard executed changes the customer declined** (task 10 run 3, task 12
+   run 1). The customer said no ("$2,010 is over my budget"; "check whether Noah alone can be
+   upgraded"), and SkyDesk re-sent the identical call to "check again", which the guard treats
+   as the confirmation. The tool description already says "call again only after they say
+   yes"; SkyDesk ignored it. A prompt-only rule failing again: this needs a code fix.
+2. **Our pass check had a bug** (task 14, all 3 runs): SkyDesk's booking matched the official
+   one exactly, same amounts from each card, but listed the two gift cards in the other order,
+   and `score.snapshot` compares payments in list order. A false fail.
+3. **An answer key that conflicts with the policy** (task 39): the official answer cancels
+   MSJ4OA (economy, insured) although the customer's reason ("give up my seat") is not health
+   or weather. Our tool follows `policy.md` and refuses. `evals/official.py` hides this by
+   always passing `reason="health"`.
+4. **Math and comparisons done in SkyDesk's head go wrong:** cheapest flight (task 15, 20),
+   fastest trip including stopover (task 21), free bag allowance (task 3: said 2 bags, the
+   policy gives 4; task 12: said 4 bags when 2 were asked), and which bookings may be cancelled
+   (task 42: refused business bookings that are cancellable).
+5. **Guessing instead of asking which payment method** (tasks 17, 21, 33: customers who
+   prefer a gift card, or "the one with the smallest balance", got another card).
+6. **Date direction:** "move back the return by one day" was read as earlier (tasks 33, 34,
+   every run); the official answers mean later.
+7. **Missing requests** (task 7, 17) and **the delay certificate rule** (tasks 5, 38, found
+   earlier).
+8. One-offs: task 20 run 1 said May 20, 2024 "has passed" (the instructions give the date).
+   Task 7's official answer upgrades a basic economy booking to business and then cancels it
+   (business is cancellable); SkyDesk never found that path.
