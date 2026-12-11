@@ -38,30 +38,61 @@ LLM playing the task's script) does the chatting. Tasks: 29 build tasks for tuni
 SkyDesk should act, 17 where it should refuse; task 39 is left out because its answer key breaks
 the policy) and 20 held-out tasks (13 act, 7 refuse) kept unseen until the final runs.
 
-| Setup | Tasks | Should act | Should refuse | All | Tool | Args | Answer | Done | Faithful | Steps |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Rules only in the prompt (baseline, 3 runs) | build 29 | 1.7/12 | 8.7/17 | 10.3/29 (36%) | 0.62 | 0.21 | 0.55 | 0.73 | 0.94 | 0.54 |
-| Rules in code (3 runs) | build 29 | 4.8/12 | 13.6/17 | 18.4/29 (64%) | 0.82 | 0.12 | 0.73 | 0.72 | 0.96 | 0.57 |
-| + confirmation switch, code does the math | build 29 | 6/12 | 16/17 | 22/29 (76%) | 0.81 | 0.24 | 0.77 | 0.74 | 0.98 | 0.68 |
-| + reasoning (effort low) | build 29 | 7/12 | 16/17 | 23/29 (79%) | 0.82 | 0.14 | 0.77 | 0.75 | 0.96 | 0.74 |
-| + card brand, airport check, date direction | build 29 | 9/12 | 17/17 | **26/29 (90%)** | 0.93 | 0.17 | 0.89 | 0.71 | 0.97 | 0.74 |
-| Final, no reasoning | held-out 20 | 5/13 | 7/7 | 12/20 (60%) | 0.70 | 0.00 | 0.57 | 0.68 | 0.92 | 0.62 |
-| Final, reasoning low | held-out 20 | 8/13 | 7/7 | 15/20 (75%) | 0.75 | 0.08 | 0.73 | 0.64 | 0.95 | 0.73 |
-| **Final after fixes** | held-out 20 | 9/13 | 7/7 | **16/20 (80%)** | 0.80 | 0.07 | 0.78 | 0.68 | 0.97 | 0.76 |
+### Pass check (the score)
 
-The last six columns are DeepEval scores (0 to 1, higher is better; an LLM judge's opinion,
-used to find problems, not as the score): **Tool** = right changes made (vs the official
-actions), **Args** = right data in those calls, **Answer** = replies match the expected facts,
-**Done** = task completed, **Faithful** = replies stick to the policy and tool results,
-**Steps** = no wasted steps. Args is unreliable: the judge sees only the customer's script and
-the tool calls, not the lookups, so it scores 0 even on passed tasks. The first four rows'
-DeepEval averages include task 39.
+| Setup | Tasks | Should act | Should refuse | All |
+|---|---|---|---|---|
+| Rules only in the prompt (baseline, 3 runs) | build 29 | 1.7/12 | 8.7/17 | 10.3/29 (36%) |
+| Rules in code (3 runs) | build 29 | 4.8/12 | 13.6/17 | 18.4/29 (64%) |
+| + confirmation switch, code does the math | build 29 | 6/12 | 16/17 | 22/29 (76%) |
+| + reasoning (effort low) | build 29 | 7/12 | 16/17 | 23/29 (79%) |
+| + card brand, airport check, date direction | build 29 | 9/12 | 17/17 | **26/29 (90%)** |
+| Final, no reasoning | held-out 20 | 5/13 | 7/7 | 12/20 (60%) |
+| Final, reasoning low | held-out 20 | 8/13 | 7/7 | 15/20 (75%) |
+| **Final after fixes** | held-out 20 | 9/13 | 7/7 | **16/20 (80%)** |
 
 1 run each unless noted; one run is noisy, so gaps under 3 tasks are ties. The biggest single
 gain came from moving the rules into code. Refusing is now reliable; acting correctly is the
 weaker side. Full tables are in
 [`experiments/summary.md`](experiments/summary.md), and the story of every change is in
 [`experiments/journal.md`](experiments/journal.md).
+
+### DeepEval, cost and latency
+
+| Setup | Tasks | Tool | Args* | Answer | Done | Faithful | Steps | SkyDesk cost / chat | Judge cost / chat | Reply time (median / p90) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Rules only in the prompt | build 29 | 0.62 | 0.21 | 0.55 | 0.73 | 0.94 | 0.54 | $0.0016 | $0.0046 | 5.0 s / 10.7 s |
+| Rules in code | build 29 | 0.82 | 0.12 | 0.73 | 0.72 | 0.96 | 0.57 | $0.0015 | $0.0045 | 5.3 s / 10.1 s |
+| + confirmation switch, code does the math | build 29 | 0.81 | 0.24 | 0.77 | 0.74 | 0.98 | 0.68 | $0.0017 | $0.0047 | 7.3 s / 13.6 s |
+| + reasoning (effort low) | build 29 | 0.82 | 0.14 | 0.77 | 0.75 | 0.96 | 0.74 | $0.0014 | $0.0042 | 3.9 s / 7.1 s |
+| + card brand, airport check, date direction | build 29 | **0.93** | 0.17 | **0.89** | 0.71 | 0.97 | 0.74 | $0.0016 | $0.0043 | 4.7 s / 11.6 s |
+| Final, no reasoning | held-out 20 | 0.70 | 0.00 | 0.57 | 0.68 | 0.92 | 0.62 | $0.0019 | $0.0050 | 7.5 s / 17.7 s |
+| Final, reasoning low | held-out 20 | 0.75 | 0.08 | 0.73 | 0.64 | 0.95 | 0.73 | $0.0015 | $0.0043 | 3.6 s / 7.4 s |
+| **Final after fixes** | held-out 20 | **0.80** | 0.07 | **0.78** | 0.68 | 0.97 | **0.76** | $0.0019 | $0.0048 | 3.7 s / 6.6 s |
+
+DeepEval scores run from 0 to 1 (higher is better). They are an LLM judge's opinion, used to
+find problems; the pass check above is the real score.
+
+- **Tool**: were the right changes made, compared with the official answer's actions.
+- **Args\***: was the right data in those calls. **Not accurate**: the judge only sees the
+  customer's script and SkyDesk's tool calls, not the lookups before them (profile, booking,
+  search results). So it can't know where a booking ID, flight number or payment ID came from,
+  and it marks correct values as made up. It scores 0 even on conversations that passed the
+  code check (e.g. build tasks 11, 14, 15 and 21 in the reasoning setup). Read it as noise.
+- **Answer**: do the replies contain the expected facts.
+- **Done**: was the task completed (generous: it tends to believe SkyDesk's explanations).
+- **Faithful**: do the replies stick to the policy and the tool results.
+- **Steps**: were there no wasted steps.
+
+**Cost and latency come from LangFuse**, which traced every model call of every eval
+conversation:
+- **SkyDesk cost / chat**: the average cost of SkyDesk's own model calls per conversation. The
+  fake customer's calls are left out; with them it is about $0.0004 more.
+- **Reply time**: from the customer's message to SkyDesk's answer (model calls and tools),
+  per reply.
+- **Judge cost** is the DeepEval judge's own cost (reported by DeepEval, not LangFuse).
+- LangFuse may not price reasoning tokens, so the reasoning rows' cost may be too low.
+- The first four rows' DeepEval averages include task 39.
 
 ## Tech stack
 
