@@ -766,3 +766,16 @@ not changed for task 7. Older journal entries keep the counts as they were at th
   suggest the obvious answer from the profile ("Is it just you travelling?") or offer to compare
   the choices (several airports: cheapest or fastest across all).
 
+## 2026-12-12: Check run with totals by kind and no repeated questions: 25/27
+
+Check run `data/runs/20261212-0013-code.json` (reasoning low, no DeepEval, 1 run): should act
+8/10, should refuse 17/17, all 25/27, the same as the run before. Task 23 passed (each kind's
+total and the overall total); 33 passed again. Reading pass:
+- **20:** the new rules worked (searched all 3 New York airports for "whichever is cheapest";
+  "Is it just you travelling?"), but SkyDesk compared the three searches itself and picked a
+  $261 trip; the cheapest economy after 11am was $255 (HAT136 + HAT039). Code only ranks within
+  one search. Possible general fix: one search over several airports, ranked by code.
+- **42:** kept the right bookings and cancelled FDZ0T5 and HSR97W, but also cancelled SE9KEL,
+  a booking for two other passengers (Emma Li, Ivan Brown). Possible general fix: only bookings
+  where the same person travels can clash; check passengers first.
+
