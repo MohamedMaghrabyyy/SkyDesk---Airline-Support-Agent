@@ -779,3 +779,14 @@ total and the overall total); 33 passed again. Reading pass:
   a booking for two other passengers (Emma Li, Ivan Brown). Possible general fix: only bookings
   where the same person travels can clash; check passengers first.
 
+## 2026-12-12: One search over several airports; only the customer's own trips clash (not run yet)
+
+The two general fixes from the last reading pass (the user's choice):
+- **Several airports in one search:** `search_flights` (and `find_flight_dates`) take several
+  codes ("JFK, LGA, EWR"); code collects all trips first, then picks the cheapest and fastest
+  across them. Instruction: never compare separate searches. Tried once: SkyDesk searched
+  "EWR, JFK, LGA" in one call and found the $255 trip (task 20's right answer).
+- **Clashes:** only bookings where the customer travels can clash; check passengers first and
+  leave other people's bookings alone unless asked by name (task 42 cancelled one).
+129 tests pass (2 new), official answers clean.
+

@@ -241,8 +241,9 @@ TOOLS = [
         "gave a departure time limit, pass it in departs_after / departs_before.",
         {
             "origin": text("Airport code, such as 'JFK' (from find_airports if the customer "
-                           "named a city)."),
-            "destination": text("Airport code, such as 'SEA'."),
+                           "named a city). To compare several airports, give them all in one "
+                           "search, separated by commas, such as 'JFK, LGA, EWR'."),
+            "destination": text("Airport code, such as 'SEA', or several separated by commas."),
             "date": text("YYYY-MM-DD."),
             "departs_after": {
                 "type": ["string", "null"],
@@ -263,8 +264,8 @@ TOOLS = [
         "available, gives a month or a range, or has no fixed day. schedule_ends is the last day "
         "with any flights.",
         {
-            "origin": text("Airport code, such as 'PHL'."),
-            "destination": text("Airport code, such as 'IAH'."),
+            "origin": text("Airport code, such as 'PHL', or several separated by commas."),
+            "destination": text("Airport code, such as 'IAH', or several separated by commas."),
             "from_date": text("First day, YYYY-MM-DD (for 'June', the 1st)."),
             "to_date": {
                 "type": ["string", "null"],

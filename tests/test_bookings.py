@@ -159,3 +159,22 @@ def test_flight_dates_skip_the_past_and_default_to_30_days(engine):
     result = find_flight_dates(engine, MIA, "JFK", "SEA", "2024-05-01")
     assert result["searched"] == {"from": "2024-05-15", "to": "2024-06-13"}
     assert all(d["date"] >= "2024-05-15" for d in result["dates_with_flights"])
+
+
+def test_search_several_airports_ranks_them_together(engine):
+    every = search_flights(engine, MIA, "JFK, LGA, EWR", "SEA", "2024-05-20", departs_after="11:00")
+    starts = {option["flights"][0]["origin"] for option in every["options"]}
+    assert starts == {"JFK", "LGA", "EWR"}
+    cheapest = {o["option"]: o for o in every["options"]}[every["cheapest_option_per_cabin"]["economy"]]
+    # the cheapest economy trip across all three airports, worked out by code
+    singles = [search_flights(engine, MIA, code, "SEA", "2024-05-20", departs_after="11:00")
+               for code in ("JFK", "LGA", "EWR")]
+    lowest = min(o["cabins"]["economy"]["total_price"] for result in singles
+                 for o in result["options"] if "economy" in o["cabins"])
+    assert cheapest["cabins"]["economy"]["total_price"] == lowest == 255
+    assert [f["flight_number"] for f in cheapest["flights"]] == ["HAT136", "HAT039"]
+
+
+def test_search_with_an_unknown_airport_in_the_list_is_refused(engine):
+    with pytest.raises(ValueError, match="We don't fly to or from XYZ"):
+        search_flights(engine, MIA, "JFK, XYZ", "SEA", "2024-05-20")

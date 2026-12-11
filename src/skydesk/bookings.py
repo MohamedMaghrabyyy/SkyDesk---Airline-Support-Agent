@@ -272,33 +272,35 @@ def parse_clock(value: str | None) -> time | None:
         raise ValueError(f"'{value}' is not a time. Use HH:MM, 24-hour, such as '11:00'.") from None
 
 
-def search_flights(engine, user_id: str, origin: str, destination: str, date: str,
-                   departs_after: str | None = None, departs_before: str | None = None) -> dict:
-    """departs_after / departs_before (HH:MM, optional) keep only trips whose first flight
-    leaves in that window, so "cheapest after 11am" is worked out by code too."""
-    day = parse_date(date)
-    earliest, latest = parse_clock(departs_after), parse_clock(departs_before)
-    origin, destination = origin.upper(), destination.upper()
-    with engine.connect() as connection:
-        check_airport(connection, origin)
-        check_airport(connection, destination)
-        rows = connection.execute(BOOKABLE, {
-            "day": day, "next_day": day + timedelta(days=1),
-            "origin": origin, "destination": destination,
-        }).mappings()
-        flights = {}  # (flight_number, date) -> one flight with its cabins
-        for row in rows:
-            flight = flights.setdefault((row["flight_number"], row["date"]), {
-                "flight_number": row["flight_number"],
-                "origin": row["origin"],
-                "destination": row["destination"],
-                "date": row["date"],
-                "departs_at": row["departs_at"],
-                "arrives_at": row["arrives_at"],
-                "arrives_next_day": row["arrives_next_day"],
-                "cabins": {},
-            })
-            flight["cabins"][row["cabin"]] = {"seats_left": row["available"], "price": row["price"]}
+def airport_codes(connection, value: str) -> list[str]:
+    """'JFK' or several codes 'JFK, LGA, EWR' -> checked, upper-case codes."""
+    codes = [code.strip().upper() for code in value.split(",") if code.strip()]
+    if not codes:
+        raise ValueError("Give at least one airport code.")
+    for code in codes:
+        check_airport(connection, code)
+    return codes
+
+
+def route_trips(connection, origin: str, destination: str, day: date) -> list[list[dict]]:
+    """Every direct or one-stop trip from origin to destination leaving on `day`."""
+    rows = connection.execute(BOOKABLE, {
+        "day": day, "next_day": day + timedelta(days=1),
+        "origin": origin, "destination": destination,
+    }).mappings()
+    flights = {}  # (flight_number, date) -> one flight with its cabins
+    for row in rows:
+        flight = flights.setdefault((row["flight_number"], row["date"]), {
+            "flight_number": row["flight_number"],
+            "origin": row["origin"],
+            "destination": row["destination"],
+            "date": row["date"],
+            "departs_at": row["departs_at"],
+            "arrives_at": row["arrives_at"],
+            "arrives_next_day": row["arrives_next_day"],
+            "cabins": {},
+        })
+        flight["cabins"][row["cabin"]] = {"seats_left": row["available"], "price": row["price"]}
 
     trips = [
         [flight] for flight in flights.values()
@@ -314,6 +316,23 @@ def search_flights(engine, user_id: str, origin: str, destination: str, date: st
             if (second["origin"] == first["destination"] and second["destination"] == destination
                     and second["date"] == second_day and second["departs_at"] > first["arrives_at"]):
                 trips.append([first, second])
+    return trips
+
+
+def search_flights(engine, user_id: str, origin: str, destination: str, date: str,
+                   departs_after: str | None = None, departs_before: str | None = None) -> dict:
+    """origin / destination: one airport code, or several separated by commas ('JFK, LGA, EWR').
+    All trips between all of them are collected first, then code ranks them together, so the
+    cheapest and fastest across several airports are worked out by code, not by SkyDesk.
+    departs_after / departs_before (HH:MM, optional) keep only trips whose first flight
+    leaves in that window, so "cheapest after 11am" is worked out by code too."""
+    day = parse_date(date)
+    earliest, latest = parse_clock(departs_after), parse_clock(departs_before)
+    with engine.connect() as connection:
+        origins = airport_codes(connection, origin)
+        destinations = airport_codes(connection, destination)
+        trips = [trip for start in origins for end in destinations if start != end
+                 for trip in route_trips(connection, start, end, day)]
     trips = [trip for trip in trips
              if (earliest is None or trip[0]["departs_at"] >= earliest)
              and (latest is None or trip[0]["departs_at"] <= latest)]
