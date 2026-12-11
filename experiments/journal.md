@@ -304,3 +304,27 @@ Agreed with the user, no runs until they say so:
 
 For the user: delete the old attempts in LangFuse under `skydesk-build-30` (smoke test, stopped
 runs, lost baseline, the stopped fix-A quick check).
+
+## 2026-12-11: After-fixes run (all 30, 1 run)
+
+`data/runs/20261211-1621-code.json`, rules in code, note "after fixes". **1 run**, so noisy.
+
+| | Rules in code (3 runs, corrected) | After fixes (1 run) |
+|---|---|---|
+| all | 18.4/30 | 22/30 |
+| should act | 3.4/13 (as recorded) | 6/13 |
+| should refuse | 13.6/17 (as recorded) | 16/17 |
+| crashed | 2 | 0 |
+
+DeepEval (averages): tool 0.81, arguments 0.24, answer 0.77, task completion 0.74,
+faithfulness 0.98, step efficiency 0.68. Cost $0.06 SkyDesk + $0.14 judge.
+
+Failed: should act 7, 11, 14, 20, 33, 39 (known conflict), 42; should refuse 38. All with a
+wrong database; only task 7 also missed facts. The safety filter flagged tasks 15, 17 and 23;
+each replay passed.
+
+Problem: an OpenAI call hung with no reply. The client's default timeout is 10 minutes, so the
+run sat idle twice (16:32-16:41, and from 16:42 until stopped). Stopped it at 16:46 and ran
+`--resume`: the first real use. It found the 15 saved tasks, played the other 15 (task 23 from a
+fresh DB) and wrote one row for the whole run. `--resume` works. Possible fix: a shorter client
+timeout (e.g. 60 s), to decide with the user.
