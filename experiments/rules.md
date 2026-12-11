@@ -19,8 +19,15 @@ data checks stay on in both. Run on 2026-12-11.
 | Crashed (left out of the rates) | 0 | 2 |
 | Cost: conversations + DeepEval | $0.18 + $0.41 | $0.16 + $0.39 |
 
+**Correction (found later the same day):** the pass check compared payments in list order, so
+naming the same cards in another order counted as wrong. Fixed in `evals/score.py`; replaying
+the saved conversations found 5 false fails, all "should act". Corrected: prompt only 10.3/30
+(should act 5/39 conversations), rules in code 18.4/30 (should act 14/38), pass^3 5/30 vs 14/30.
+Should refuse is unchanged, so the conclusion below stands.
+
 "Should refuse" rose by about 5 tests and the total by 7, both well past our 3-test tie line.
-"Should act" moved by about 2, which is a tie. pass^3 more than doubled, so SkyDesk also became
+"Should act" moved by about 2 (about 3 after the correction: 1.7 to 4.8 per run), right at the
+tie line, so we don't count it as a clear gain. pass^3 more than doubled, so SkyDesk also became
 more consistent: with prompt-only rules, the same task often passed in one run and failed in
 the next (the three runs scored 9, 9 and 12 with nothing changed).
 

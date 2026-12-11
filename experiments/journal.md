@@ -203,3 +203,32 @@ read the conversations. Findings, most serious first:
 8. One-offs: task 20 run 1 said May 20, 2024 "has passed" (the instructions give the date).
    Task 7's official answer upgrades a basic economy booking to business and then cancels it
    (business is cancellable); SkyDesk never found that path.
+
+## 2026-12-11: Decisions after the reading pass
+
+- **Confirmation guard (finding 1):** each write tool gets an explicit `confirm` argument.
+  `confirm: false` only previews; `confirm: true` executes, and only right after a matching
+  preview and a customer reply. Re-checking can then never execute anything by accident. The
+  real fix is a Confirm button on the website (Phase 5).
+- **Task 39 (finding 3):** follow `policy.md`. Task 39 stays a known conflict between the
+  policy and the answer key; SkyDesk can't pass it without giving a false cancellation reason.
+  Report it as such.
+- Order: fix the pass check first (free, makes every later score right), then the confirm
+  switch, then the other fixes, one quick check each.
+
+## 2026-12-11: Fix: the pass check compares payments as a set
+
+`evals/score.py` (`snapshot`) compared each booking's payments in list order, so naming the
+same cards in another order failed. Payments are now sorted by payment ID and amount before
+comparing; flights and passengers keep their order. Checked three ways: `python evals/score.py`
+still ok on all 30; replaying SkyDesk's real task 14 actions on a fresh DB now matches the
+official answer; and replaying every "database WRONG" conversation of both Experiment 1 runs
+with the fixed check (free, no model calls) found 5 false fails:
+
+| Run file | False fails | Corrected |
+|---|---|---|
+| Baseline (prompt only) | task 23 run 1 | all 31/90 (10.3/30 per run), should act 5/39, pass^3 5/30 |
+| Rules in code | task 14 runs 1-3, task 23 run 2 | all 54/88 (18.4/30), should act 14/38, pass^3 14/30 |
+
+Should refuse is unchanged, so Experiment 1's conclusion stands. The rows in `results.md` and
+`setups.md` stay as recorded at the time; the corrected numbers live here and in `rules.md`.

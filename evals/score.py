@@ -63,11 +63,14 @@ def snapshot(engine, user_id: str, known_ids: set[str]) -> dict:
                                       "WHERE reservation_id = :rid ORDER BY position", rid=rid)
             booking["passengers"] = rows("SELECT first_name, last_name, dob FROM passengers "
                                          "WHERE reservation_id = :rid ORDER BY position", rid=rid)
-            booking["payments"] = [
-                {**payment, "payment_id": pid(payment["payment_id"])}
-                for payment in rows("SELECT payment_id, amount FROM payments "
-                                    "WHERE reservation_id = :rid ORDER BY position", rid=rid)
-            ]
+            # Payments are compared as a set, not a list: the order SkyDesk named the cards in
+            # doesn't matter, only how much was taken from (or refunded to) each one.
+            booking["payments"] = sorted(
+                ({**payment, "payment_id": pid(payment["payment_id"])}
+                 for payment in rows("SELECT payment_id, amount FROM payments "
+                                     "WHERE reservation_id = :rid", rid=rid)),
+                key=lambda payment: (payment["payment_id"], payment["amount"]),
+            )
             bookings.append(booking)
 
     def in_order(items: list[dict]) -> list[dict]:
