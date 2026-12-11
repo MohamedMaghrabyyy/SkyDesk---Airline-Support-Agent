@@ -1,0 +1,140 @@
+# Evaluation journal
+
+The story of how SkyDesk was tested and improved: what we changed, why, what we found, and what
+went wrong along the way. The numbers live in `results.md` (one row per run) and `setups.md`
+(one row per setup); this file explains them. Newest entries at the bottom. One entry per step,
+fix or problem.
+
+How to read the scores: 30 build tasks (13 "should act", 17 "should refuse"), each setup played
+3 times. A conversation passes when the database matches the official answer **and** the reply
+contains the required facts (checked by code). Gaps under 3 tests are ties. DeepEval scores
+(0 to 1) are diagnostics only.
+
+---
+
+## 2026-12-10: Building the test harness (Phase 4 Steps 1-3)
+
+- `6013e5f` Fake customer (`evals/customer.py`, `JUDGE_MODEL`) plays each task from its script;
+  `evals/run.py` runs tasks on a fresh `airline_test` copy.
+- `62b3c8b` Pass check (`evals/score.py`): DB snapshot vs the one the official actions produce,
+  plus required facts in the replies. `python evals/score.py` self-checks it for free.
+- `b3f4915` Policy switch: `SKYDESK_POLICY_CHECKS=off` (`run.py --rules prompt`) skips the rule
+  checks from `policy.md` in the tools; money, seats, identity and data checks always stay on.
+  This makes Experiment 1 possible: rules in the prompt only vs rules in the code too.
+- `ea3c228` Results go to LangFuse (dataset `skydesk-build-30`, one experiment per run),
+  `results.md`, and DeepEval (`evals/judge.py`) judges every run. Moved up from Step 5 because
+  we want DeepEval on every experiment.
+- Smoke tests (3 tasks): about $0.001-0.002 per conversation.
+
+## 2026-12-10: The first baseline was lost
+
+The first full baseline (`--runs 3 --rules prompt`) ran into an **internet outage** in the middle
+of run 2. Every task after that crashed, then a LangFuse timeout stopped the program, and nothing
+was saved because results were only written at the very end. The attempts are kept in
+`data/runs/discarded/`.
+
+- `31fe37b` Crash handling: an OpenAI error replays the task once from a fresh DB; a second
+  failure, or any error in our own code, counts as **crashed** (own column, left out of the
+  rates). Added the `setups.md` table.
+
+Three fixes before trying again:
+
+1. `c17775a` Save `data/runs/<file>.json` after **every task**; `--resume <file>` finishes a
+   stopped run.
+2. `368e3e4` LangFuse failures (cost lookups, sending scores, flushing) only print a warning.
+   A cost LangFuse never returned shows as "unknown", never as $0.
+3. `bb42625` A connection error waits and replays the task (30, 60, 120, 240 s); if it still
+   can't connect, the run stops cleanly and prints the `--resume` command.
+
+**Lesson:** a long run must survive the network. Save as you go.
+
+## 2026-12-11: Experiment 1, baseline: rules in the prompt only
+
+`python evals/run.py --runs 3 --rules prompt --note baseline` (`bea8655`), 01:41-02:38.
+
+| | Run 1 | Run 2 | Run 3 | Setup |
+|---|---|---|---|---|
+| Should act | 2/13 | 1/13 | 1/13 | 1.3/13 |
+| Should refuse | 7/17 | 8/17 | 11/17 | 8.7/17 |
+| All | 9/30 | 9/30 | 12/30 | **10.0/30** |
+
+pass^3: 5/30. Crashed: 0. Cost $0.18 + $0.41 DeepEval.
+
+What we found by comparing SkyDesk's changes with the official ones (first 18 conversations):
+
+- **Broke a rule** on refuse tasks (cancelled or changed what policy forbids): the largest group.
+  The instructions alone often don't stop it.
+- **Wrong arguments:** right action, wrong flights or payment method (e.g. task 15 picked other
+  flights, task 14 used 6 payment methods instead of 4).
+- **Missing or extra steps:** task 17 never changed the passenger; task 12 changed flights when
+  only bags were asked for; task 20 booked nothing.
+- Faithfulness 0.94: SkyDesk rarely invents facts; the problem is wrong actions.
+- The same setup scored 9, 9 and 12: **one run is not enough to compare setups.**
+
+Problems during the run, all handled as designed: OpenAI's safety filter wrongly flagged
+ordinary tasks (replayed, passed on retry), a LangFuse cost lookup timed out (retried), a
+DeepEval call got a 520 (retried).
+
+## 2026-12-11: Log noise hidden
+
+After each run the log filled with ~90 `Task exception was never retrieved` /
+`Event loop is closed` tracebacks. Cause: DeepEval and LangFuse run async work in short-lived
+event loops; when an async OpenAI client from a closed loop is garbage-collected later, its
+`aclose()` fails. Harmless (the connections are already dead), but it buried real errors.
+
+`6929887` A filter on the `asyncio` logger in `evals/judge.py` drops exactly that message;
+every other async error still shows (tested both sides). The Step 4 run had none of it.
+
+## 2026-12-11: Decision: quick checks while fixing
+
+`b63c294` Running 30 x 3 (about an hour) after every fix is too slow. New rule: while fixing,
+a **quick check** is 1 run of only the tasks being fixed (the 13 "should act"), with DeepEval
+on (~$0.10, 10-15 min). It shows direction only and is never quoted. Anything we report is still
+all 30 x 3, which also catches fixes that break other tasks.
+
+## 2026-12-11: Experiment 1: rules in the code too (Phase 4 Step 4)
+
+`python evals/run.py --runs 3 --rules code --note "rules in code"`, 02:48-03:52. (The setup
+label reads "rules in code, rules in code" because the note repeated the default label.)
+
+| | Baseline (prompt only) | Rules in code | Change |
+|---|---|---|---|
+| Should act | 1.3/13 | 3.4/13 | +2.1 (a tie: under 3 tests) |
+| Should refuse | 8.7/17 | **13.6/17** | **+4.9** |
+| All | 10.0/30 | **17.0/30** | **+7.0** |
+| pass^3 | 5/30 | **13/30** | +8 |
+| Crashed | 0 | 2 | |
+| Cost (conversations + DeepEval) | $0.18 + $0.41 | $0.16 + $0.39 | |
+| DeepEval tool / args / answer | 0.62 / 0.21 / 0.55 | 0.82 / 0.12 / 0.73 | |
+| DeepEval done / faithful / steps | 0.73 / 0.94 / 0.54 | 0.72 / 0.96 / 0.57 | |
+
+Runs: 18/30, 16/29, 16/29.
+
+What it shows:
+
+- **Code checks work for refusals.** Rule-breaking cancels and changes (e.g. tasks 1, 9, 10 in
+  the baseline) were stopped. SkyDesk is also more consistent: pass^3 went from 5 to 13.
+- **They don't fix "should act".** Those changes are allowed, just done wrong (flights,
+  payment, missing steps). That is Step 6's job.
+- **Code can't catch "right rule, wrong case".** Task 38: the customer complains about a delayed
+  flight in their *most recent* booking; SkyDesk picked an older booking that did have a delayed
+  flight and sent a $50 certificate. Allowed for that booking, but the wrong booking.
+- **A missing rule in our code** (found in tasks 5 and 38): `policy.md` only allows the $50
+  delay certificate when the customer *also changes or cancels* the booking. `send_certificate`
+  in `bookings.py` does not check that, so a complaint alone gets a certificate. SkyDesk's
+  instructions do say "only after changing or cancelling the booking", but its hidden `analysis`
+  in task 5 checked membership, cabin and the flight status and never mentioned that condition.
+  To fix in Step 6 (a database change that shouldn't happen is fixed first).
+- Still to read: tasks 10 and 34 changed flights/bags on refuse tasks in some runs.
+
+Problems during the run:
+
+- **New bug, crash in run 2 task 1:** the model sent its JSON answer followed by a second line,
+  and `json.loads` in `agent.py` refused the extra text. 1 of ~105 conversations. Counted as
+  crashed, as designed. Fix planned: read only the first JSON object (`raw_decode`) and log a
+  warning. Runs before that fix could crash this way; the change does not affect conversations
+  that didn't crash.
+- Run 3 task 23: the safety filter flagged it twice, so it counted as crashed.
+- The safety filter flagged 6 more tasks, all passed on replay.
+- One batch of LangFuse trace data failed to send (OpenTelemetry export timeout, 03:29): a few
+  traces from early run 3 may be incomplete in LangFuse. Scores and local files are complete.

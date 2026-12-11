@@ -5,3 +5,4 @@ One row per setup (added automatically by `evals/run.py`). Should act / should r
 | Date | Setup | Runs | Should act | Should refuse | All | Crashed | pass^k | Cost | Judge cost | tool | args | answer | done | faithful | steps |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 20261211-0141 | rules in prompt, baseline | 3 | 1.3/13 | 8.7/17 | 10.0/30 | 0 | 5/30 | $0.1790 | $0.4107 | 0.62 | 0.21 | 0.55 | 0.73 | 0.94 | 0.54 |
+| 20261211-0248 | rules in code, rules in code | 3 | 3.4/13 | 13.6/17 | 17.0/30 | 2 | 13/30 | $0.1644 | $0.3932 | 0.82 | 0.12 | 0.73 | 0.72 | 0.96 | 0.57 |
