@@ -612,3 +612,24 @@ earlier act passes were lost, so the skills didn't help on this set.
 Decision (the user's): roll back the skills (both commits reverted: skills folders, get_skill,
 the guard's skill check, the instruction). Back to the 26/29 setup plus the untested
 cabin-first and upcoming/total_paid fixes. Not read: why 21, 23 and 42 failed.
+
+## 2026-12-11: Check run without skills (25/29, 1 run) and a short reading pass
+
+Run `data/runs/20261211-2055-code.json` (reasoning low, no DeepEval, 1 run): the setup before
+the skills plus the two untested fixes (cabin first inside a round; upcoming/total_paid in
+get_reservation). **25/29**: should act 8/12, should refuse 17/17, 0 crashed. A tie with 26/29
+(before these fixes) and 24/29 (skills). Fails: 7, 33 (fail every run), 21, 42.
+
+Reading pass on 21 and 42 (both passed in the 26/29 run):
+- **21** (change return + add a bag, "gift card with the smallest balance"): that card has only
+  $6, so the change preview is refused. Both runs reached this point; in the 26/29 run the fake
+  customer then picked the $113 card, this time they kept saying "I don't know", and SkyDesk
+  (rightly, by the instructions) wouldn't pick a card for them. The bag was added fine. Not
+  caused by either fix: fake-customer variance at a point where the instruction blocks
+  SkyDesk. The answer key uses gift_card_6276644 ($113).
+- **42** (duplicate bookings, "figure out which to cancel"): SkyDesk matched the itinerary right
+  (keep 5BGGWZ and PUNERT) but would not pick FDZ0T5 and HSR97W itself ("I shouldn't choose
+  cancellations for them"), while in the 26/29 run it did. Possibly the new instruction "list
+  each booking you counted and ask whether those are the ones they mean" made it more careful;
+  could be noise.
+Neither failure touches the cabin-first code change. Nothing changed after this pass.
