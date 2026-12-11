@@ -413,3 +413,31 @@ Found a data gap: task 14 failed both times because nobody could tell which card
 Mastercard. `benchmark/db.json` has a `brand` per credit card, but our `payment_methods` table
 dropped it, so `get_my_profile` only shows the last four digits (in the after-fixes run SkyDesk
 even called both cards Mastercard). Build tasks that name a brand: 14 and 23.
+
+User's decision: low and medium scored the same on the smoke test (1/2 each), so the held-out
+reasoning run uses **low**, once, and that's it. The card-brand gap is left for after Phase 4,
+so this run differs from the first final run only in reasoning.
+
+## 2026-12-11: Final run with reasoning low: the held-out 20 (1 run)
+
+`data/runs/20261211-1817-code.json`, rules in code, reasoning low (Responses API). **1 run.**
+Only change from the first final run: real reasoning instead of Chat Completions.
+
+| | First final run | Reasoning low |
+|---|---|---|
+| all | 12/20 | 15/20 |
+| should act | 5/13 | 8/13 |
+| should refuse | 7/7 | 7/7 |
+| crashed | 0 | 0 |
+| DeepEval tool / arguments / answer | 0.70 / 0.00 / 0.57 | 0.75 / 0.08 / 0.73 |
+| DeepEval task completion / faithfulness / steps | 0.68 / 0.92 / 0.62 | 0.64 / 0.95 / 0.73 |
+
+Act tasks that flipped to pass: 18, 22, 24, 25. Flipped to fail: 16. Still failing: 29, 32, 37,
+44. +3 is just at our "under 3 is a tie" line, from 1 run each: a hint that reasoning helps
+acting, not proof. The safety filter flagged task 22 once (replay passed).
+
+Cost as read from LangFuse: $0.0019 per conversation, lower than the smoke test ($0.0033) and the
+first final run ($0.0022). That looks too low for reasoning; LangFuse may not price the
+reasoning tokens of Responses calls. Treat the cost of this run as uncertain.
+
+That's the last run of Phase 4 (the user's choice). Left: the wrap-up summary.
