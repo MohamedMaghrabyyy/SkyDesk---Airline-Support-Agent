@@ -464,3 +464,12 @@ DeepEval: tool 0.82, arguments 0.14, answer 0.77, task completion 0.75, faithful
 customer couldn't say which card is the Mastercard), 34 (a refuse task: return moved to May 21
 instead of later again, and the customer picked a gift card with enough money, so the change
 went through), 42. Summary updated (setups 4-6).
+
+## 2026-12-11: Task 39 left out of the summary's numbers
+
+By the user's choice, `summary.md` leaves task 39 out of every pass number (its answer key breaks
+the policy; it failed in all 8 runs, never crashed), so the build set is 29 tasks: 12 act,
+17 refuse. Numerators don't change; denominators do (e.g. 23/30 -> 23/29). Corrected setup 2
+with crashes: 54/85 completed x 29 = 18.4. `setups.md` / `results.md` stay as recorded. The
+DeepEval table still averages all 30 conversations. Also noted there: argument correctness is
+unreliable (scores 0 on passed conversations; the judge never sees the lookups).
