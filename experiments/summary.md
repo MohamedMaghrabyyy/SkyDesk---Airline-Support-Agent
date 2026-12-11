@@ -1,4 +1,4 @@
-# SkyDesk: Phase 4 evaluation summary
+# SkyDesk: evaluation summary
 
 SkyDesk was tested on tau2-bench airline tasks with a fake customer (an LLM playing the
 customer's script). **The score is decided by code:** a task passes only if the database ends up
@@ -22,6 +22,8 @@ act, 17 should refuse.
 | 6 | Final + reasoning | Setup 5 + real reasoning (effort low): the same code as setup 4 | held-out 20 | 1 |
 | 7 | Fixes after Phase 4 | Setup 4 + card brand stored, airport codes checked, date direction in the change preview | build 29 | 1 |
 | 8 | Final after fixes | The same code as setup 7 | held-out 20 | 1 |
+| 9 | Skills (rolled back) | Setup 10 + one step-by-step playbook per kind of change, which SkyDesk had to load before any change | build 29 | 1 |
+| 10 | **Current** | Setup 7 + "the original payment method" named by code, cabin change runs before bags, upcoming bookings and total paid in the booking lookup | build 29 | 1 |
 
 ## Pass check (the score)
 
@@ -35,6 +37,8 @@ act, 17 should refuse.
 | 6 | **Final + reasoning** | 8/13 | 7/7 | **15/20** | **75%** | +3 | 0 |
 | 7 | Fixes after Phase 4 | 9/12 | 17/17 | 26/29 | 90% | +3 vs 4 | 0 |
 | 8 | **Final after fixes** | 9/13 | 7/7 | **16/20** | **80%** | +1 vs 6 | 0 |
+| 9 | Skills (rolled back) | 7/12 | 17/17 | 24/29 | 83% | -2 vs 7 | 0 |
+| 10 | **Current** | 8/12 | 17/17 | **25/29** | **86%** | -1 vs 7 | 0 |
 
 ## DeepEval (0 to 1, higher is better)
 
@@ -55,6 +59,8 @@ calls, not the lookups, so it scores 0 even on conversations that passed (e.g. b
 | 7 | Fixes after Phase 4 | 0.93 | 0.17 | 0.89 | 0.71 | 0.97 | 0.74 |
 | 8 | Final after fixes | 0.80 | 0.07 | 0.78 | 0.68 | 0.97 | 0.76 |
 
+Setups 9 and 10 were run without DeepEval (the user's choice).
+
 ## What changed things most
 
 - **Rules in code (+8.1):** the biggest gain. Refusals became reliable because code says no.
@@ -62,6 +68,7 @@ calls, not the lookups, so it scores 0 even on conversations that passed (e.g. b
 - **Real reasoning:** +3 on the held-out 20, all of it on "should act" (5 to 8 of 13); on the build 30 only +1 (a tie), and that row also includes the second fix batch.
 - **Refusing stayed strong:** 16/17 on build, 7/7 on held-out. Acting correctly is the weak side.
 - **Fixes after Phase 4 (+3 on build, 1 run):** storing the card brand, checking airport codes and showing which way dates move fixed 4 of the 5 tasks they aimed at (14, 20, 23, 34). On the held-out 20 (setup 8) it's +1 over setup 6, a tie: those fixes mostly hit build tasks.
+- **Skills (setup 9):** no gain (24/29, a tie), so they were rolled back. Setup 10 without them scored 25/29, also a tie with setup 7: the build score has stopped moving, and the last failures (tasks 7 and 33 in every run, 21 and 42 sometimes) are mostly the fake customer answering differently or SkyDesk being too careful, not missing rules.
 - **Score on unseen tasks:** 12/20 (60%) without reasoning, 15/20 (75%) with reasoning low, 16/20 (80%) with reasoning and the fixes after Phase 4 (the held-out 20's third run, after more fixing; the fixes came from build tasks only).
 
 ## Notes
@@ -71,6 +78,7 @@ calls, not the lookups, so it scores 0 even on conversations that passed (e.g. b
 - Fixes were tested in batches, so the gains are per batch, not per fix.
 - Build and held-out scores use different tasks; the held-out 20 are the honest score. The clean "reasoning only" comparison is setups 5 vs 6 (same tasks, same code).
 - Task 39's answer key breaks the policy (cancels insured economy for a reason insurance doesn't cover). We follow the policy, so it always fails and is left out of the numbers above. `setups.md` / `results.md` keep it in, as recorded.
-- Known gap: card brand (Visa / Mastercard) isn't stored, so "my Mastercard" can't be found (build tasks 14 and 23).
+- The card brand gap (Visa / Mastercard not stored) was fixed in setup 7.
+- Setup 10 is the code as it is now. It has not been run on the held-out 20; the last held-out score is setup 8 (16/20).
 - SkyDesk cost was about $0.002 per conversation; LangFuse's cost for the reasoning run looks too low (reasoning tokens maybe unpriced).
 - Details: `journal.md` (story), `setups.md` / `results.md` (all numbers), `rules.md` (Experiment 1).
