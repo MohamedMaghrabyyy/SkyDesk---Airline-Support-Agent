@@ -44,8 +44,7 @@ the policy) and 20 held-out tasks (13 act, 7 refuse) kept unseen until the final
 | Rules in code (3 runs) | build 29 | 4.8/12 | 13.6/17 | 18.4/29 (64%) |
 | + confirmation switch, code does the math | build 29 | 6/12 | 16/17 | 22/29 (76%) |
 | + reasoning (effort low) | build 29 | 7/12 | 16/17 | 23/29 (79%) |
-| + card brand, airport check, date direction | build 29 | 9/12 | 17/17 | 26/29 (90%) |
-| **Current** (+ payment method, cabin before bags) | build 29 | 8/12 | 17/17 | **25/29 (86%)** |
+| + card brand, airport check, date direction | build 29 | 9/12 | 17/17 | **26/29 (90%)** |
 | Final, no reasoning | held-out 20 | 5/13 | 7/7 | 12/20 (60%) |
 | Final, reasoning low | held-out 20 | 8/13 | 7/7 | 15/20 (75%) |
 | **Final after fixes** | held-out 20 | 9/13 | 7/7 | **16/20 (80%)** |
