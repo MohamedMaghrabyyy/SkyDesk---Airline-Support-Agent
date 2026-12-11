@@ -164,3 +164,11 @@ only that object in the history, so the next model call and `evals/judge.py` nev
 text. New test in `tests/test_agent.py`; 84 tests pass. Conversations without extra text behave
 exactly as before, so earlier results stay comparable; from now on such a conversation is scored
 instead of counted as crashed.
+
+## 2026-12-11: Experiment 1 note written
+
+`experiments/rules.md`: the two setups compared, and task 9 (run 1) as the example. With rules
+in the prompt only, SkyDesk was flattered ("the most lenient agent"), claimed a basic economy
+booking was made within 24 hours (false) and cancelled it; with rules in code it tried the same
+cancel and the tool refused. Conclusion: rules that must never break belong in code; the prompt
+matters for what a check can't judge (which booking, flight, payment, every step done).
