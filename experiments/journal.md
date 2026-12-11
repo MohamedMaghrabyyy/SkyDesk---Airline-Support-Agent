@@ -658,10 +658,10 @@ From reading tasks 7, 21, 33 and 42 (each a general behaviour change, checked ag
 116 tests pass (3 new), official answers clean. The user's rule: if the build 29 check run isn't
 better, roll all four back.
 
-## 2026-12-11: The four fixes' check run, stopped at 15/29, and rollback
+## 2026-12-11: The four fixes' check run, stopped after 16 tasks, and rollback
 
 Check run `data/runs/discarded/20261211-2150-code.json` (reasoning low, no DeepEval), stopped
-after 15 tasks: 10 passed, 5 failed (7, 11, 14, 17, 20), so it could no longer beat 26/29.
+after 16 tasks: 11 passed, 5 failed (7, 11, 14, 17, 20), so it could no longer beat 26/29.
 By the user's rule (not better: roll back), all four fixes are reverted.
 - The cabin fix worked as meant: task 7's database is right for the first time (SkyDesk said
   "basic economy", the customer asked to upgrade and cancel). It still missed the expected
