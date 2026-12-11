@@ -152,7 +152,7 @@ def test_every_tool_named_in_the_instructions_exists():
     assert named, "expected the instructions to name some tools"
     # Fields of tool results the instructions point to (search_flights, get_reservation).
     result_fields = {"cheapest_option_per_cabin", "fastest_option", "free_bags", "paid_bags",
-                     "date_changes"}
+                     "date_changes", "original_payment_method"}
     assert named <= {tool["function"]["name"] for tool in TOOLS} | result_fields
 
 

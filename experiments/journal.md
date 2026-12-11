@@ -526,3 +526,13 @@ tasks only, and no held-out conversation was read.
 DeepEval: tool 0.80, arguments 0.07, answer 0.78, task completion 0.68, faithfulness 0.97, steps
 0.76. +1 is a tie. Failed: 29, 32, 44 (failed in every final run) and 35 (passed twice before:
 noise). 37 passed for the first time. Summary updated (setup 8).
+
+## 2026-12-11: Fix: the original payment method
+
+Build tasks 15 and 33 failed because the customer wanted "the original payment method" (or
+didn't know which card to use) and SkyDesk kept asking. `get_reservation` now returns
+`original_payment_method`: the one gift card or credit card that paid for the booking and is
+still in the profile (None if there isn't exactly one; used certificates are gone). Instruction:
+when asking how to pay for a change, say which method paid for the booking; "the original payment
+method" means that one. 111 tests pass, `evals/official.py` clean. Check run (user's choice): only
+the act tasks whose official answer pays for a change: 7, 11, 12, 15, 17, 21, 33.

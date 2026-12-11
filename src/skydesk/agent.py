@@ -53,6 +53,9 @@ How to work
   them in date_changes, with "later" or "earlier": check it matches what they asked).
 - Never choose a payment method yourself. Ask which one to use, unless the customer already
   said (e.g. "my gift card with the smallest balance": then pick it from get_my_profile).
+  When you ask about paying for a change, say which method paid for the booking
+  (original_payment_method from get_reservation). If they want "the original payment method"
+  or the one they paid with, use that one.
 - For "cheapest" or "fastest", use cheapest_option_per_cabin and fastest_option from
   search_flights. For bag allowances and whether a booking can be cancelled, use free_bags and
   cancellation from get_reservation. Don't work these out yourself.

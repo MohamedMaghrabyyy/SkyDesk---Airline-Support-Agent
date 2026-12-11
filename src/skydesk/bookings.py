@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 
 from skydesk.rules import (
     EXTRA_BAG_FEE,
@@ -133,12 +133,28 @@ def bag_allowance(membership: str, cabin: str, passengers: int) -> dict:
     return {"membership": membership, "per_passenger": each, "total": each * passengers}
 
 
+def original_payment_method(connection, user_id: str, payments: list[dict]) -> str | None:
+    """What "the original payment method" means for a change: the one gift card or credit card
+    that paid for the booking and is still in the profile. None if there isn't exactly one."""
+    paid_with = sorted({p["payment_id"] for p in payments if p["amount"] > 0})
+    if not paid_with:
+        return None
+    usable = connection.execute(text(
+        "SELECT payment_id FROM payment_methods WHERE user_id = :uid "
+        "AND source IN ('gift_card', 'credit_card') AND payment_id IN :ids"
+    ).bindparams(bindparam("ids", expanding=True)), {"uid": user_id, "ids": paid_with}).scalars().all()
+    return usable[0] if len(usable) == 1 else None
+
+
 def get_reservation(engine, user_id: str, reservation_id: str) -> dict:
-    """The booking, plus two things worked out by code so SkyDesk never does them in its head:
-    the free bag allowance and whether (and for which reasons) it may be cancelled."""
+    """The booking, plus things worked out by code so SkyDesk never does them in its head:
+    the free bag allowance, the original payment method, and whether (and for which reasons)
+    it may be cancelled."""
     with engine.connect() as connection:
         reservation, statuses = find_reservation(connection, user_id, reservation_id)
         membership = membership_of(connection, user_id)
+        reservation["original_payment_method"] = original_payment_method(
+            connection, user_id, reservation["payments"])
     reservation["free_bags"] = bag_allowance(membership, reservation["cabin"],
                                              len(reservation["passengers"]))
     if policy_checks_on():  # a policy.md rule, so not shown in the rules-in-prompt setup

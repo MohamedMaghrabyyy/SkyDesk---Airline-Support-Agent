@@ -269,3 +269,15 @@ def test_profile_shows_the_card_brand(engine):
              for m in get_my_profile(engine, "mohamed_silva_9265")["payment_methods"]
              if m["source"] == "credit_card"}
     assert cards == {"9363": "mastercard", "2395": "visa"}
+
+
+def test_reservation_names_the_original_payment_method(engine):
+    assert get_reservation(engine, "yara_garcia_1905", "HXDUBJ")[
+        "original_payment_method"] == "gift_card_6941833"
+
+
+def test_original_payment_method_skips_a_used_certificate(engine):
+    result = book_flights(engine, "mia_li_3668", **MIA_TRIP,
+                          payment_ids=["certificate_4856383", "credit_card_4421486"])
+    booking = get_reservation(engine, "mia_li_3668", result["reservation_id"])
+    assert booking["original_payment_method"] == "credit_card_4421486"
