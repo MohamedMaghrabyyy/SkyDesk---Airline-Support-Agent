@@ -67,9 +67,16 @@ class Offline(Exception):
     """OpenAI couldn't be reached even after every wait in OFFLINE_WAITS: stop the run."""
 
 
+# Never played or counted (the user's choice, 2026-12-11): task 39's answer key breaks
+# policy.md (it cancels an insured economy booking for a reason insurance doesn't cover), so a
+# correct agent can't pass it. The build set is 29 tasks from then on: 12 act, 17 refuse.
+EXCLUDED = {"39": "its answer key breaks the policy"}
+
+
 def allowed_ids(final: bool) -> list[str]:
     split = json.loads((BENCHMARK / "split_tasks.json").read_text(encoding="utf-8"))
-    return split["test"] if final else split["train"]
+    return [task_id for task_id in (split["test"] if final else split["train"])
+            if task_id not in EXCLUDED]
 
 
 @contextmanager
@@ -367,6 +374,7 @@ def main() -> None:
                 raise SystemExit(f"{key} is {os.environ[key]} now but the run used "
                                  f"{state[key.lower()]}; change .env back to resume it.")
         args.task_ids, args.runs, args.rules = state["task_ids"], state["runs"], state["rules"]
+        args.task_ids = [task_id for task_id in args.task_ids if task_id not in EXCLUDED]
         args.note, args.final = state["note"], state["final"]
         args.reasoning = state.get("reasoning", "none")  # runs saved before the switch had none
     else:
@@ -376,6 +384,9 @@ def main() -> None:
 
     allowed = allowed_ids(args.final)
     task_ids = args.task_ids or allowed
+    left_out = [f"{task_id} ({EXCLUDED[task_id]})" for task_id in task_ids if task_id in EXCLUDED]
+    if left_out:
+        raise SystemExit(f"Left out of every run: {', '.join(left_out)}.")
     locked = [task_id for task_id in task_ids if task_id not in allowed]
     if locked:
         raise SystemExit(f"Not allowed in this run: {locked}. "

@@ -10,3 +10,4 @@ One row per setup (added automatically by `evals/run.py`). Should act / should r
 | 20261211-1754 | rules in code, final | 1 | 5.0/13 | 7.0/7 | 12.0/20 | 0 | 12/20 | $0.0441 | $0.0991 | 0.70 | 0.00 | 0.57 | 0.68 | 0.92 | 0.62 |
 | 20261211-1817 | rules in code, reasoning low, final reasoning | 1 | 8.0/13 | 7.0/7 | 15.0/20 | 0 | 15/20 | $0.0380 | $0.0864 | 0.75 | 0.08 | 0.73 | 0.64 | 0.95 | 0.73 |
 | 20261211-1851 | rules in code, reasoning low, reasoning | 1 | 7.0/13 | 16.0/17 | 23.0/30 | 0 | 23/30 | $0.0559 | $0.1256 | 0.82 | 0.14 | 0.77 | 0.75 | 0.96 | 0.74 |
+| 20261211-1927 | rules in code, reasoning low, brand airports dates | 1 | 9.0/12 | 17.0/17 | 26.0/29 | 0 | 26/29 | $0.0585 | $0.1256 | 0.93 | 0.17 | 0.89 | 0.71 | 0.97 | 0.74 |

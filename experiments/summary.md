@@ -20,6 +20,7 @@ act, 17 should refuse.
 | 4 | Reasoning | Setup 3 + a second fix batch (no fake changes, bags in the booking preview, instructions) + real reasoning (effort low, Responses API) | build 29 | 1 |
 | 5 | Final | Setup 3 + the second fix batch, no reasoning | held-out 20 | 1 |
 | 6 | Final + reasoning | Setup 5 + real reasoning (effort low): the same code as setup 4 | held-out 20 | 1 |
+| 7 | Fixes after Phase 4 | Setup 4 + card brand stored, airport codes checked, date direction in the change preview | build 29 | 1 |
 
 ## Pass check (the score)
 
@@ -31,10 +32,12 @@ act, 17 should refuse.
 | 4 | Reasoning | 7/12 | 16/17 | 23/29 | 79% | +1 | 0 |
 | 5 | **Final** | 5/13 | 7/7 | **12/20** | **60%** | | 0 |
 | 6 | **Final + reasoning** | 8/13 | 7/7 | **15/20** | **75%** | +3 | 0 |
+| 7 | Fixes after Phase 4 | 9/12 | 17/17 | 26/29 | 90% | +3 vs 4 | 0 |
 
 ## DeepEval (0 to 1, higher is better)
 
-Averages over all 30 build conversations (task 39 included), as the runs recorded them.
+Setups 1-4: averages over all 30 build conversations (task 39 included), as recorded; setup 7
+leaves task 39 out.
 Argument correctness is unreliable: the judge sees only the customer's script and the tool
 calls, not the lookups, so it scores 0 even on conversations that passed (e.g. build tasks 11,
 14, 15, 21 in setup 4).
@@ -47,6 +50,7 @@ calls, not the lookups, so it scores 0 even on conversations that passed (e.g. b
 | 4 | Reasoning | 0.82 | 0.14 | 0.77 | 0.75 | 0.96 | 0.74 |
 | 5 | Final | 0.70 | 0.00 | 0.57 | 0.68 | 0.92 | 0.62 |
 | 6 | Final + reasoning | 0.75 | 0.08 | 0.73 | 0.64 | 0.95 | 0.73 |
+| 7 | Fixes after Phase 4 | 0.93 | 0.17 | 0.89 | 0.71 | 0.97 | 0.74 |
 
 ## What changed things most
 
@@ -54,6 +58,7 @@ calls, not the lookups, so it scores 0 even on conversations that passed (e.g. b
 - **Code doing the math and comparisons (+3.6):** mostly better "should act".
 - **Real reasoning:** +3 on the held-out 20, all of it on "should act" (5 to 8 of 13); on the build 30 only +1 (a tie), and that row also includes the second fix batch.
 - **Refusing stayed strong:** 16/17 on build, 7/7 on held-out. Acting correctly is the weak side.
+- **Fixes after Phase 4 (+3 on build, 1 run):** storing the card brand, checking airport codes and showing which way dates move fixed 4 of the 5 tasks they aimed at (14, 20, 23, 34). Setup 7 is not a held-out score: it ran after the final runs, on the tuning tasks.
 - **Final score on unseen tasks:** 12/20 (60%) without reasoning, 15/20 (75%) with reasoning low.
 
 ## Notes

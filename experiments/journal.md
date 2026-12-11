@@ -487,3 +487,26 @@ From the build-task failures (never the held-out ones), by the user's OK:
 109 tests pass, `evals/official.py` clean, `evals/score.py` ok. Phase 4's reported numbers stay
 as they are. Check run: all 30 x 1 with reasoning low, the same setup as the last build run, so
 the only difference is these fixes.
+
+## 2026-12-11: Check run with the three fixes, task 39 left out from now on
+
+`data/runs/20261211-1927-code.json`, rules in code, reasoning low, note "brand airports dates",
+1 run. It started just before the user's decision to leave task 39 out of every result, so its
+task 39 result was taken out of the file afterwards and its rows in `results.md` / `setups.md`
+re-made without it (the LangFuse experiment still lists it). From now on `run.py` skips it
+(`EXCLUDED`).
+
+| (29 tasks) | Reasoning run before (20261211-1851) | With the 3 fixes |
+|---|---|---|
+| all | 23/29 | 26/29 |
+| should act | 7/12 | 9/12 |
+| should refuse | 16/17 | 17/17 |
+
+DeepEval: tool 0.93, arguments 0.17, answer 0.89, task completion 0.71, faithfulness 0.97, steps
+0.74. Target tasks: 14 pass, 20 pass (was fail), 23 pass (was fail), 34 pass (was fail), 33 fail.
+Task 33 now picks the right date (May 23) but the fake customer keeps saying it doesn't know which
+gift card to use, and SkyDesk transfers. Task 15 failed the same way (customer: "refund to my
+original payment method", then "I don't know" which card). Task 7: database right for the first
+time, only the total of upcoming flights missing. Possible fix: when asking which payment method,
+say which one paid for the booking (from `get_reservation`'s payments), and treat "the original
+payment method" as that one.
