@@ -4,10 +4,12 @@ make_tools(engine, user_id, confirmations) builds the handlers for ONE logged-in
 engine and user_id are locked in here, so SkyDesk only passes the other arguments and can
 never choose whose data it sees.
 
-The six write tools are wrapped in the confirmation guard (design doc 6.2): a change only
-happens when SkyDesk makes the exact same call again in the turn right after the customer's
-next message. Every other call returns a preview. The plain functions in bookings.py stay
-guard-free, so tests and evals/official.py can call them directly.
+The six write tools are wrapped in the confirmation guard (design doc 6.2), with an explicit
+`confirm` argument. confirm=false only previews. confirm=true does the change, but only if the
+exact same action was previewed in the turn right before the customer's latest message;
+otherwise it is refused. So a repeated preview ("let me check again") can never change
+anything. The plain functions in bookings.py stay guard-free (they have no `confirm`), so tests
+and evals/official.py can call them directly.
 """
 import json
 from functools import partial
@@ -30,13 +32,15 @@ class Confirmations:
     def start_turn(self) -> None:
         self.turn += 1
 
-    def is_confirmed(self, action: tuple) -> bool:
-        # Previewed in the turn just before this one -> the customer has replied once since.
+    def previewed(self, action: tuple) -> None:
+        self.pending[action] = self.turn
+
+    def take(self, action: tuple) -> bool:
+        """True (and forgotten) if it was previewed in the turn just before this one, so the
+        customer has replied exactly once since. Same turn or older: False."""
         if self.pending.get(action) == self.turn - 1:
             del self.pending[action]
             return True
-        # Otherwise (new, same turn, or too old): note it down as previewed now.
-        self.pending[action] = self.turn
         return False
 
 
@@ -48,19 +52,28 @@ WRITE_TOOLS = ("book_flights", "change_flights", "add_bags", "change_passengers"
 NOT_REAL_YET = {"book_flights": "reservation_id", "send_certificate": "certificate_id"}
 
 
+NOT_CONFIRMED = (
+    "Nothing was changed. Use confirm=true only right after showing this exact preview "
+    "(confirm=false) and the customer clearly saying yes to it. Show the preview first."
+)
+
+
 def guarded(name: str, function, engine, user_id: str, confirmations: Confirmations):
-    def handler(**arguments) -> dict:
+    def handler(confirm: bool, **arguments) -> dict:
         # 1. Always run the preview first: every rule check and every number, then roll back.
         #    If it isn't allowed this raises ValueError, and nothing is noted as pending.
         preview = function(engine, user_id, **arguments, save=False)
 
-        # 2. Same tool + same arguments = same action. Any change means a new preview.
+        # 2. Same tool + same arguments = same action (confirm itself is not part of it).
         action = (name, json.dumps(arguments, sort_keys=True))
-        if not confirmations.is_confirmed(action):
+        if not confirm:
+            confirmations.previewed(action)
             preview.pop(NOT_REAL_YET.get(name), None)
             return {"needs_confirmation": True, **preview}
 
-        # 3. Confirmed: do it for real (the rules are checked again inside).
+        # 3. confirm=true: only for the action previewed right before the customer's reply.
+        if not confirmations.take(action):
+            raise ValueError(NOT_CONFIRMED)
         return {"done": True, **function(engine, user_id, **arguments, save=True)}
 
     return handler
@@ -138,9 +151,16 @@ PASSENGERS = list_of(
 )
 CARD = text("ID of one gift card or credit card from get_my_profile.")
 PREVIEW = (
-    " The first call only returns a preview with the cost or refund. Show it and ask the customer "
-    "to confirm. Call again with the same arguments only after they say yes."
+    " Call with confirm=false first: that only returns a preview with the cost or refund, and "
+    "changes nothing. Show it and ask the customer to confirm. Only after they clearly say yes, "
+    "call again with the same arguments and confirm=true. If they say no or ask for something "
+    "else, never use confirm=true; preview the new option with confirm=false instead."
 )
+CONFIRM = {
+    "type": "boolean",
+    "description": "false = preview only. true = do it; only right after the customer said yes "
+                   "to this exact preview.",
+}
 
 TOOLS = [
     function_tool(
@@ -244,3 +264,10 @@ TOOLS = [
         },
     ),
 ]
+
+# Every write tool also takes `confirm` (handled by the guard, never passed to bookings.py).
+for _tool in TOOLS:
+    if _tool["function"]["name"] in WRITE_TOOLS:
+        _parameters = _tool["function"]["parameters"]
+        _parameters["properties"]["confirm"] = CONFIRM
+        _parameters["required"].append("confirm")

@@ -547,6 +547,8 @@ The first call returns a preview. A second call in the same turn still returns a
 
 For tools with lists, use the arguments as text in the key: `("book", json.dumps(arguments, sort_keys=True))`. If SkyDesk changes anything after the preview, the customer gets asked again.
 
+**Changed in Phase 4 (2026-12-11): an explicit `confirm` argument.** The design above has a hole: it can't tell a "yes" from a "no". In the evals, the customer declined a $2,010 change, SkyDesk sent the identical call again to "check again", and the guard took that second call as the confirmation and charged the card. Now every write tool takes `confirm` (true/false, in the schema, not in `bookings.py`). `confirm=false` always only previews and notes the action as pending. `confirm=true` executes only if the same action was previewed in the turn right before the customer's latest message; otherwise it raises `ValueError` ("Nothing was changed…"), which SkyDesk gets back as an error. Re-checking can never change anything. SkyDesk could still set `confirm=true` after a "no", but that would be a deliberate wrong choice, not an accident; the real fix is a Confirm button on the website (Phase 5).
+
 ### 6.3 SkyDesk's instructions
 
 ```text

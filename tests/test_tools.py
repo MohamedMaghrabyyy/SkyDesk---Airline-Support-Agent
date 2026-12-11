@@ -30,47 +30,76 @@ def chat(engine):
     return confirmations, tools
 
 
-def test_calling_twice_in_one_turn_changes_nothing(engine, chat):
+CANCEL = {"reservation_id": BOOKING, "reason": "health"}
+
+
+def test_a_preview_changes_nothing(engine, chat):
     confirmations, tools = chat
-    first = tools["cancel_reservation"](reservation_id=BOOKING, reason="health")
-    second = tools["cancel_reservation"](reservation_id=BOOKING, reason="health")
+    first = tools["cancel_reservation"](confirm=False, **CANCEL)
+    second = tools["cancel_reservation"](confirm=False, **CANCEL)
     assert first["needs_confirmation"] and second["needs_confirmation"]
     assert first["refund_total"] > 0  # the preview shows the refund
     assert status(engine) == "active"
 
 
-def test_calling_again_after_the_next_message_works(engine, chat):
+def test_confirm_after_the_customer_replies_works(engine, chat):
     confirmations, tools = chat
-    tools["cancel_reservation"](reservation_id=BOOKING, reason="health")
+    tools["cancel_reservation"](confirm=False, **CANCEL)
     confirmations.start_turn()  # customer: "yes"
-    result = tools["cancel_reservation"](reservation_id=BOOKING, reason="health")
+    result = tools["cancel_reservation"](confirm=True, **CANCEL)
     assert result["done"]
     assert status(engine) == "cancelled"
 
 
-def test_waiting_two_messages_asks_again(engine, chat):
+def test_previewing_again_after_a_no_changes_nothing(engine, chat):
+    # The bug seen in the evals: the customer said no, SkyDesk "checked again" with the same
+    # call, and the old guard took that as the confirmation.
     confirmations, tools = chat
-    tools["cancel_reservation"](reservation_id=BOOKING, reason="health")
-    confirmations.start_turn()  # customer talks about something else
-    confirmations.start_turn()  # customer: "ok"
-    result = tools["cancel_reservation"](reservation_id=BOOKING, reason="health")
+    tools["cancel_reservation"](confirm=False, **CANCEL)
+    confirmations.start_turn()  # customer: "no, too expensive"
+    result = tools["cancel_reservation"](confirm=False, **CANCEL)
     assert result["needs_confirmation"]
     assert status(engine) == "active"
 
 
-def test_different_arguments_ask_again(engine, chat):
+def test_confirm_without_a_preview_is_refused(engine, chat):
     confirmations, tools = chat
-    tools["cancel_reservation"](reservation_id=BOOKING, reason="health")
+    with pytest.raises(ValueError, match="Nothing was changed"):
+        tools["cancel_reservation"](confirm=True, **CANCEL)
+    assert status(engine) == "active"
+
+
+def test_confirm_in_the_same_turn_as_the_preview_is_refused(engine, chat):
+    confirmations, tools = chat
+    tools["cancel_reservation"](confirm=False, **CANCEL)
+    with pytest.raises(ValueError, match="Nothing was changed"):
+        tools["cancel_reservation"](confirm=True, **CANCEL)
+    assert status(engine) == "active"
+
+
+def test_confirm_two_messages_later_is_refused(engine, chat):
+    confirmations, tools = chat
+    tools["cancel_reservation"](confirm=False, **CANCEL)
+    confirmations.start_turn()  # customer talks about something else
+    confirmations.start_turn()  # customer: "ok"
+    with pytest.raises(ValueError, match="Nothing was changed"):
+        tools["cancel_reservation"](confirm=True, **CANCEL)
+    assert status(engine) == "active"
+
+
+def test_confirm_with_different_arguments_is_refused(engine, chat):
+    confirmations, tools = chat
+    tools["cancel_reservation"](confirm=False, **CANCEL)
     confirmations.start_turn()
-    result = tools["cancel_reservation"](reservation_id=BOOKING, reason="weather")
-    assert result["needs_confirmation"]
+    with pytest.raises(ValueError, match="Nothing was changed"):
+        tools["cancel_reservation"](confirm=True, reservation_id=BOOKING, reason="weather")
     assert status(engine) == "active"
 
 
 def test_a_refused_change_is_not_kept_as_pending(engine, chat):
     confirmations, tools = chat
     with pytest.raises(ValueError):
-        tools["cancel_reservation"](reservation_id=BOOKING, reason="change_of_plan")
+        tools["cancel_reservation"](confirm=False, reservation_id=BOOKING, reason="change_of_plan")
     assert confirmations.pending == {}
 
 
@@ -83,5 +112,8 @@ def test_every_schema_matches_a_handler_with_the_same_arguments(engine):
         if name == "transfer_to_human":
             continue
         code_arguments = set(inspect.signature(getattr(bookings, name)).parameters)
-        assert schema_arguments == code_arguments - {"engine", "user_id", "save"}, name
+        code_arguments -= {"engine", "user_id", "save"}
+        if name in WRITE_TOOLS:
+            code_arguments.add("confirm")  # the guard's own argument
+        assert schema_arguments == code_arguments, name
     assert set(WRITE_TOOLS) <= set(handlers)
