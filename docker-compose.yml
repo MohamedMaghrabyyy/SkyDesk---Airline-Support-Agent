@@ -14,5 +14,22 @@ services:
       interval: 5s
       retries: 10
 
+  # The API in its own container, built from our Dockerfile. It's in the "app" profile, so a plain
+  # `docker compose up -d` still starts only the database (for pytest, evals and local uvicorn).
+  # Start both with:  docker compose --profile app up -d --build
+  api:
+    profiles: ["app"]
+    build: .
+    env_file: .env
+    environment:
+      # Inside Docker the database is reached by its service name "db", not 127.0.0.1.
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/airline
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"   # API_PORT=8001 if 8000 is taken
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   pgdata:

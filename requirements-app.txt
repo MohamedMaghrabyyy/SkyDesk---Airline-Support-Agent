@@ -1,0 +1,11 @@
+# Only what the API needs to run (the Docker image installs these).
+# requirements.txt has everything for development: tests, evals, DeepEval.
+argon2-cffi==25.1.0
+fastapi==0.166.0
+langfuse==5.3.0
+openai==3.66.0
+psycopg[binary]==3.3.10
+PyJWT==2.15.1
+python-dotenv==1.2.4
+SQLAlchemy==2.1.10
+uvicorn==0.56.0

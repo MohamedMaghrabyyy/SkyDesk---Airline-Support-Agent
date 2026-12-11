@@ -1721,6 +1721,8 @@ CMD ["uvicorn", "skydesk.api:app", "--host", "0.0.0.0", "--port", "8000"]
 
 Add a `.dockerignore` with `.env`, `.venv`, `.git`, `data` and `frontend`. Run only one worker, because conversations live in memory.
 
+**As built:** the image holds only `requirements-app.txt` and `src/` (the app reads no files from `scripts/` or `benchmark/`; loading data stays a host command), runs as a non-root user, and the `.dockerignore` also leaves out tests, evals, docs and the benchmark. The database is **not** in the API image: it stays in its own `postgres:17` container with a volume, and `docker-compose.yml` gets an `api` service (profile `app`, so `docker compose up -d` alone still starts only the database) that reads `.env` at run time and reaches the database at `db:5432`. Start both with `docker compose --profile app up -d --build`. **Deployment (Step 6) and the live link were dropped by the user's choice (2026-12-12).**
+
 **Step 6. Deploy.** There are no local AI models in this project, so a small host is enough. Use HTTPS, set new secrets there, and don't open the Postgres port. Run `load_data.py` on the host, then once a day. That undoes what visitors changed and deletes their accounts.
 
 **Step 7. Add a banner:** "Demo project with a fake airline. It's May 15, 2024 in here, and nothing is real."

@@ -1,0 +1,16 @@
+# Kept out of the image: secrets, local environments, data and everything the API doesn't need.
+.env
+.venv
+.git
+.claude
+data
+frontend
+benchmark
+evals
+experiments
+tests
+docs
+scripts
+sql
+**/__pycache__
+**/*.egg-info
