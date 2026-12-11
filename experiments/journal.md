@@ -536,3 +536,18 @@ still in the profile (None if there isn't exactly one; used certificates are gon
 when asking how to pay for a change, say which method paid for the booking; "the original payment
 method" means that one. 111 tests pass, `evals/official.py` clean. Check run (user's choice): only
 the act tasks whose official answer pays for a change: 7, 11, 12, 15, 17, 21, 33.
+
+## 2026-12-11: Check run: the payment-method tasks (7 act tasks, 1 run)
+
+`data/runs/20261211-2010-code.json`, reasoning low, tasks 7, 11, 12, 15, 17, 21, 33: 4/7, the
+same count as before (26/29 run), but different tasks:
+
+- 15: **fixed** (fail -> pass): SkyDesk named the original gift card and used it.
+- 33: payment now right ("original payment method" = gift card 1833), but the return moved to May
+  21 again. SkyDesk even said "return one day earlier" (from `date_changes`) and the fake
+  customer accepted it. Not fixable in code: the direction was shown; the customer didn't object.
+- 17: new fail (passed before): SkyDesk added the bags first (1 paid bag, $50, while still basic
+  economy), then upgraded to economy, where all 3 bags would have been free. The official answer
+  changes the cabin first. Possible fix: change the cabin before adding bags, because the free
+  allowance depends on the cabin.
+- 7: still fails (the total of upcoming flights).
