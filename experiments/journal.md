@@ -599,3 +599,16 @@ explains *why* where it matters (cabin before bags, never suggest a cancel reaso
 last) and quotes the code's own texts (e.g. the cancellation rules). Behaviour and the guard
 are unchanged. 118 tests pass. The stopped run `data/runs/20261211-2028-code.json` (3 tasks,
 old skill names) is not resumed; the check run starts fresh.
+
+## 2026-12-11: Skills check run (24/29, 1 run) and rollback
+
+Check run with the skills (`data/runs/discarded/20261211-2036-code.json`, reasoning low, no
+DeepEval, 1 run): all 29 played, stopped before the result rows were written. **24/29**:
+should refuse 17/17, should act 7/12, 0 crashed. Before (26/29 run): should act 9/12.
+Changed tasks: 15 now passes; 21, 23 (fact missing) and 42 (database wrong), which passed
+before, failed; 7 and 33 failed both times. A 2-task gap is a tie by our rule, but three
+earlier act passes were lost, so the skills didn't help on this set.
+
+Decision (the user's): roll back the skills (both commits reverted: skills folders, get_skill,
+the guard's skill check, the instruction). Back to the 26/29 setup plus the untested
+cabin-first and upcoming/total_paid fixes. Not read: why 21, 23 and 42 failed.

@@ -15,7 +15,6 @@ import json
 from functools import partial
 
 from skydesk import bookings
-from skydesk.skills import SKILL_FOR, SKILLS
 
 # ---------- the confirmation guard ----------
 
@@ -31,7 +30,6 @@ class Confirmations:
         self.turn = 0
         self.pending = {}  # action -> turn it was previewed in
         self.changed = set()  # booking IDs changed or cancelled in this chat
-        self.skills = set()  # skills loaded with get_skill in this chat
 
     def start_turn(self) -> None:
         self.turn += 1
@@ -79,10 +77,6 @@ def check_delay_certificate(arguments: dict, confirmations: Confirmations) -> No
 
 def guarded(name: str, function, engine, user_id: str, confirmations: Confirmations):
     def handler(confirm: bool, **arguments) -> dict:
-        # 0. The steps first: no preview or change without the task's skill (skills/).
-        if SKILL_FOR[name] not in confirmations.skills:
-            raise ValueError(f'Read the steps first: call get_skill with "{SKILL_FOR[name]}", '
-                             "then follow them from step 1.")
         if name == "send_certificate":
             check_delay_certificate(arguments, confirmations)
 
@@ -112,15 +106,6 @@ def transfer_to_human(summary: str) -> dict:
     return {"transferred": True, "summary": summary}
 
 
-def skill_loader(confirmations: Confirmations):
-    def get_skill(name: str) -> dict:
-        if name not in SKILLS:
-            raise ValueError(f"No skill called {name}. Skills: {', '.join(SKILLS)}.")
-        confirmations.skills.add(name)
-        return {"skill": name, "steps": SKILLS[name]["steps"]}
-    return get_skill
-
-
 def make_tools(engine, user_id: str, confirmations: Confirmations) -> dict:
     handlers = {
         name: partial(getattr(bookings, name), engine, user_id)
@@ -130,7 +115,6 @@ def make_tools(engine, user_id: str, confirmations: Confirmations) -> dict:
     for name in WRITE_TOOLS:
         handlers[name] = guarded(name, getattr(bookings, name), engine, user_id, confirmations)
     handlers["transfer_to_human"] = transfer_to_human
-    handlers["get_skill"] = skill_loader(confirmations)
     return handlers
 
 
@@ -246,14 +230,6 @@ TOOLS = [
         "add_numbers",
         "Add numbers. Use it for every total you tell the customer. Use negatives to subtract.",
         {"numbers": list_of({"type": "number"}, "Numbers to add.")},
-    ),
-    function_tool(
-        "get_skill",
-        "Get the step-by-step instructions for one kind of task. Call it as soon as you know "
-        "what the customer wants, before asking them questions for it, and follow every step in "
-        "order. The write tools refuse to run until their skill is loaded. Skills:\n"
-        + "\n".join(f"- {name}: {skill['description']}" for name, skill in SKILLS.items()),
-        {"name": choice(list(SKILLS), "The skill's name.")},
     ),
     function_tool(
         "transfer_to_human",

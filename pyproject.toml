@@ -10,9 +10,6 @@ requires-python = ">=3.12"
 [tool.setuptools.packages.find]
 where = ["src"]
 
-[tool.setuptools.package-data]
-skydesk = ["skills/*/SKILL.md"]
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_default_fixture_loop_scope = "function"
