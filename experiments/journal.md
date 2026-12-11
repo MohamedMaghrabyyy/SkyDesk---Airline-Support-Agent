@@ -253,3 +253,30 @@ stopped after 2 tasks (file in `data/runs/discarded/`; its LangFuse experiment c
 
 Tests: 97 pass (8 guard tests, 4 delay-certificate tests, search totals, bag allowance, cancel
 rule, policy-switch side).
+
+## 2026-12-11: Reading pass after the fixes (free, no model calls)
+
+No new eval run (the user's choice), so this pass checks each earlier failure against the fixed
+tools on a fresh `airline_test`: does the code now hand SkyDesk the right answer?
+
+| Task | Before | What the tools now give | Covered? |
+|---|---|---|---|
+| 3 | Said 2 free bags | `free_bags.total` = 4 for JMO1MG (silver, economy, 2 passengers) | Yes |
+| 5, 38 | Certificate for a complaint alone | `send_certificate` refused until the booking is changed or cancelled in the chat | Yes |
+| 10, 12 | Declined change executed | Re-preview can't execute; `confirm=true` only after a preview and a reply | Yes |
+| 12 | Proposed 4 bags | `free_bags.total` = 6 for YAX4DR (gold), so 2 bags are free; "don't add bags they don't need" | Mostly (instructions) |
+| 14, 23 | False fails | Pass check fixed | Yes |
+| 15 | Wrong "cheapest" | `cheapest_option_per_cabin` economy ATL-PHL = HAT110/HAT172, the official answer | Yes |
+| 21 | Picked the cheapest, not the fastest | `fastest_option` DEN-IAH = HAT290/HAT175, the official answer | Yes |
+| 33, 34 | Return moved to May 21 | "Push back" = later. With May 23: task 33's economy change previews a $186 refund on the official gift card; task 34's business version is refused (that gift card has only $152), so no change, as the answer key wants | Yes (instructions) |
+| 42 | Refused cancellable bookings | `cancellation` = "Allowed for any reason" for FDZ0T5 and HSR97W (business), the two the answer key cancels | Yes |
+| 17, 21, 33 | Wrong payment method | "Never choose a payment method, ask" | Instructions only |
+| 7, 17 | Missed a request | "List every request, check each is done" | Instructions only |
+| 38 | Older booking picked | "Compare booking dates, ask" | Instructions only |
+| **20** | Booked EWR, or nothing | `cheapest_option_per_cabin` economy JFK-SEA is HAT083 ($100), which leaves **before 11am**; the customer's rule gives HAT136/HAT039 ($255). The cheapest pick ignores time limits, so SkyDesk still has to filter by time itself | **No: open gap** |
+| 39 | Answer key conflicts with policy | Known conflict, follow policy | Not fixable |
+| 7 | Official answer upgrades then cancels | Not taught (would be a test-specific fix) | Not fixed on purpose |
+
+Open gap: "cheapest" with a time limit (task 20). A possible fix is an optional
+departure-time window on `search_flights`, so code does that filter too. Instruction-only fixes
+(payment, every request, which booking) are untested until a run.
