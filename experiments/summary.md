@@ -29,6 +29,7 @@ passed in 4 runs (setups 3, 4, 7 and a plumbing run), so those scores drop by on
 | 12 | Totals and questions | Setup 11 + totals by kind (each kind and overall), no repeated questions (suggest the obvious answer or compare the choices) | build 27 | 1 |
 | 13 | **Current** | Setup 12 + one search over several airports (code ranks them together), only the customer's own trips clash, flight times in bookings, clashing bookings listed and the customer asked which to cancel | build 27 | 1 |
 | 14 | **Final now** | The same code as setup 13 | held-out 20 | 1 |
+| 15 | **pass^3** | Setup 13's code + the website's Confirm button (off in evals, so the same agent) | build 27 | 3 |
 
 ## Pass check (the score)
 
@@ -48,6 +49,7 @@ passed in 4 runs (setups 3, 4, 7 and a plumbing run), so those scores drop by on
 | 12 | Totals and questions | 8/10 | 17/17 | 25/27 | 93% | 0 vs 11 | 0 |
 | 13 | **Current** | 8/10 | 17/17 | **25/27** | **93%** | 0 vs 12 | 0 |
 | 14 | **Final now** | 8/13 | 7/7 | **15/20** | **75%** | -1 vs 8 | 0 |
+| 15 | **pass^3** | 8.3/10 | 16.3/17 | **24.7/27** | **91%** | -0.3 vs 13 | 0 |
 
 ## DeepEval (0 to 1, higher is better)
 
@@ -68,7 +70,7 @@ calls, not the lookups, so it scores 0 even on conversations that passed (e.g. b
 | 7 | Fixes after Phase 4 | 0.93 | 0.17 | 0.90 | 0.71 | 0.96 | 0.73 |
 | 8 | Final after fixes | 0.80 | 0.07 | 0.78 | 0.68 | 0.97 | 0.76 |
 
-Setups 9 to 14 were run without DeepEval (the user's choice).
+Setups 9 to 15 were run without DeepEval (the user's choice).
 
 ## What changed things most
 
@@ -95,5 +97,6 @@ Setups 9 to 14 were run without DeepEval (the user's choice).
 - `setups.md` / `results.md` are the raw logs written at run time: they keep tasks 39, 7 and 21 in, as recorded.
 - The card brand gap (Visa / Mastercard not stored) was fixed in setup 7.
 - Setup 13 is the code as it is now; setup 14 is the same code on the held-out 20 (15/20, 1 run).
+- **Setup 15 (3 runs): pass^3 = 21/27** (78%): 21 tasks passed in all 3 runs; runs scored 23, 24 and 27/27 (average 24.7). Six tasks failed once or twice: 34 (runs 1 and 2), 12, 14, 17, 23, 33 (once each). Task 34 is the only refuse task that failed, both times by the same slip as 33: "move my return back one day" became a day earlier (the cheaper change), so the package fit the customer's budget and was made; the right answer (a day later) costs more than $200, so nothing should change.
 - SkyDesk cost was about $0.002 per conversation; LangFuse's cost for the reasoning run looks too low (reasoning tokens maybe unpriced).
 - Details: `journal.md` (story), `setups.md` / `results.md` (all numbers), `rules.md` (Experiment 1).

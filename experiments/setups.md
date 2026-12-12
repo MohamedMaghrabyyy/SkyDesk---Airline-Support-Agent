@@ -19,3 +19,4 @@ One row per setup (added automatically by `evals/run.py`). Should act / should r
 | 20261212-0013 | rules in code, reasoning low, totals by kind, no repeated questions (tasks 7 and 21 left out) | 1 | 8.0/10 | 17.0/17 | 25.0/27 | 0 | 25/27 | $0.0680 | - | - | - | - | - | - | - |
 | 20261212-0047 | rules in code, reasoning low, multi-airport search, own-trip clashes, flight times, ask which clashing booking | 1 | 8.0/10 | 17.0/17 | 25.0/27 | 0 | 25/27 | $0.0528 | - | - | - | - | - | - | - |
 | 20261212-0102 | rules in code, reasoning low, final after website fixes (search, clashes, cities, dates, totals) | 1 | 8.0/13 | 7.0/7 | 15.0/20 | 0 | 15/20 | $0.0439 | - | - | - | - | - | - | - |
+| 20261212-0247 | rules in code, reasoning low, pass^3: current code (Confirm button off in evals), 3 runs | 3 | 8.3/10 | 16.3/17 | 24.7/27 | 0 | 21/27 | $0.1990 | - | - | - | - | - | - | - |

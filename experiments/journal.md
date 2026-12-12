@@ -824,3 +824,16 @@ booking's refund), 25 (said a May 17 trip had passed, then transferred), 29 (ref
 destination change but didn't offer cancel and rebook), 32 (the upgrade needed for the flight
 change cost more than the customer's limit), 44 (upgraded 1 of 3 qualifying bookings).
 
+## 2026-12-12: Phase 6 Step 1: pass^3 on the build 27 = 21/27
+
+3-run set `data/runs/20261212-0247-code.json` (reasoning low, no DeepEval, by the user's choice;
+the Confirm button is off in evals, so this is the same agent as setup 13): runs 23/27, 24/27,
+27/27; average 24.7/27 (should act 8.3/10, should refuse 16.3/17); **pass^3 21/27**; $0.199 in
+all, $0.0025 per conversation; no crashes (OpenAI's filter blocked tasks 42 and 34 once each;
+both were replayed and finished). Failures per task: 34 in runs 1 and 2; 12, 14, 17, 23, 33
+once each. Reading pass of 34 (should refuse): both times "move my return back one day" was
+moved a day earlier (May 22 to 21) instead of later (May 23); the earlier flight made the
+package cheap ($36), so it fit the $200 budget and was made. SkyDesk even said "one day
+earlier" in its preview and the fake customer said yes. Same slip as task 33's failures:
+the one repeated weakness left.
+
