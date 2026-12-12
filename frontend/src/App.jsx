@@ -19,6 +19,14 @@ export default function App() {
     setNotice(message)
   }
 
-  if (!session) return <LoginPage onLogin={logIn} notice={notice} />
-  return <ChatPage session={session} onLogout={logOut} />
+  return (
+    <div className="app">
+      <p className="demo-banner" role="note" data-testid="demo-banner">
+        Demo project with a fake airline. It's May 15, 2024 in here, and nothing is real.
+      </p>
+      {session
+        ? <ChatPage session={session} onLogout={logOut} />
+        : <LoginPage onLogin={logIn} notice={notice} />}
+    </div>
+  )
 }

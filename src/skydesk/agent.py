@@ -229,6 +229,23 @@ def read_answer(content: str, messages: list[dict]) -> tuple[dict, list[dict]]:
     return answer, messages
 
 
+# Added for website chats only (Conversation(button=True)); the evals keep the typed "yes".
+BUTTON_INSTRUCTIONS = """
+
+# On the website: the Confirm button
+- Here the customer confirms changes with a Confirm button, not in words. Preview the change
+  (confirm=false) and describe it as not done yet ("I can add…", "This would…"); the website
+  shows the preview's details under your reply with a Confirm button. Ask them to press
+  Confirm if it looks right. Never use confirm=true: it is refused.
+- Preview only the option the customer wants, because the button makes every change you
+  previewed in that reply.
+- The button only works under your latest reply. If they say yes in words, preview the same
+  change again (confirm=false) so the button shows up again, and ask them to press it.
+- A message starting with "(Website: the customer pressed the Confirm button" comes from the
+  website with the real results: tell the customer what was done (or what failed) from them.
+"""
+
+
 def reasoning_effort() -> str:
     return os.environ.get("AGENT_REASONING") or "none"
 

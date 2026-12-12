@@ -1727,6 +1727,8 @@ Add a `.dockerignore` with `.env`, `.venv`, `.git`, `data` and `frontend`. Run o
 
 **Step 7. Add a banner:** "Demo project with a fake airline. It's May 15, 2024 in here, and nothing is real."
 
+**As built (2026-12-12):** the banner is on every page. Also added in this step: the **Confirm button**. On the website SkyDesk can only preview changes; its reply comes with a card showing the preview's exact numbers (written by code) and a Confirm button, and only a click makes the change (`POST /confirm`). This closes the gap where SkyDesk could send confirm=true after an unclear reply or a "no". The evals keep the typed "yes", because the fake customer can't click.
+
 **Step 8. Write the README.** What it does, a diagram, a LangFuse screenshot, both experiments, the two final numbers, what it still gets wrong, how to run it, and credit for tau2-bench.
 
 **Phase 5 is done when** someone else can open the link, log in, and argue with your airline.

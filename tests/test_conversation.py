@@ -64,7 +64,7 @@ def test_a_chat_remembers_earlier_messages():
     conversations, client = {}, EchoClient()
     answer_message(conversations, None, client, "mia_li_3668", "chat-1", "Hi")
     reply = answer_message(conversations, None, client, "mia_li_3668", "chat-1", "Again")
-    assert reply == {"answer": "I have seen 2 messages"}
+    assert reply == {"answer": "I have seen 2 messages", "confirmation": None}
 
 
 def test_chats_are_kept_apart_by_customer_and_chat_id():
@@ -72,5 +72,5 @@ def test_chats_are_kept_apart_by_customer_and_chat_id():
     answer_message(conversations, None, client, "mia_li_3668", "chat-1", "Hi")
     # Someone else using the same conversation_id gets their own, empty chat.
     reply = answer_message(conversations, None, client, "chen_jackson_3290", "chat-1", "Hi")
-    assert reply == {"answer": "I have seen 1 messages"}
+    assert reply == {"answer": "I have seen 1 messages", "confirmation": None}
     assert set(conversations) == {("mia_li_3668", "chat-1"), ("chen_jackson_3290", "chat-1")}

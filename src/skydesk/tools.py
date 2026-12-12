@@ -10,8 +10,14 @@ exact same action was previewed in the turn right before the customer's latest m
 otherwise it is refused. So a repeated preview ("let me check again") can never change
 anything. The plain functions in bookings.py stay guard-free (they have no `confirm`), so tests
 and evals/official.py can call them directly.
+
+On the website (button=True) SkyDesk can only preview: confirm=true is refused, and the
+previews of its latest reply become a card with a Confirm button. A click runs exactly those
+previewed changes (make_change), so the customer's click decides, not SkyDesk reading "yes".
+The evals keep the typed "yes" (button=False), because the fake customer can't click.
 """
 import json
+import secrets
 from functools import partial
 
 from skydesk import bookings
@@ -26,13 +32,23 @@ class Confirmations:
     A turn = one customer message. start_turn() is called on every customer message.
     """
 
-    def __init__(self):
+    def __init__(self, button: bool = False):
         self.turn = 0
         self.pending = {}  # action -> turn it was previewed in
         self.changed = set()  # booking IDs changed or cancelled in this chat
+        self.button = button  # website: changes only run from the Confirm button
+        self.card = {}  # this turn's previews for the button: (tool, booking) -> (arguments, preview)
+        self.card_id = None
 
     def start_turn(self) -> None:
         self.turn += 1
+        self.card, self.card_id = {}, None  # a new message makes the old button expire
+
+    def add_to_card(self, name: str, arguments: dict, preview: dict) -> None:
+        """Only the latest preview per tool and booking: if SkyDesk previews two options for
+        the same booking, the button confirms the last one, never both."""
+        self.card[(name, arguments.get("reservation_id"))] = (name, arguments, preview)
+        self.card_id = secrets.token_hex(8)  # a new ID whenever the card changes
 
     def previewed(self, action: tuple) -> None:
         self.pending[action] = self.turn
@@ -75,6 +91,24 @@ def check_delay_certificate(arguments: dict, confirmations: Confirmations) -> No
         raise ValueError(NO_DELAY_CERTIFICATE)
 
 
+USE_THE_BUTTON = (
+    "Nothing was changed. On the website the customer confirms with the Confirm button under "
+    "your reply, so never use confirm=true. Preview with confirm=false, describe it and ask them "
+    "to press Confirm if it looks right."
+)
+
+
+def make_change(engine, user_id: str, confirmations: Confirmations, name: str,
+                arguments: dict) -> dict:
+    """Really make a change that was previewed and confirmed (by a "yes" or the button)."""
+    if name == "send_certificate":
+        check_delay_certificate(arguments, confirmations)
+    result = {"done": True, **getattr(bookings, name)(engine, user_id, **arguments, save=True)}
+    if name != "send_certificate" and "reservation_id" in arguments:
+        confirmations.changed.add(arguments["reservation_id"])
+    return result
+
+
 def guarded(name: str, function, engine, user_id: str, confirmations: Confirmations):
     def handler(confirm: bool, **arguments) -> dict:
         if name == "send_certificate":
@@ -89,15 +123,18 @@ def guarded(name: str, function, engine, user_id: str, confirmations: Confirmati
         if not confirm:
             confirmations.previewed(action)
             preview.pop(NOT_REAL_YET.get(name), None)
+            # a booking preview without payment methods can't be confirmed yet
+            if confirmations.button and not isinstance(preview.get("payments"), str):
+                confirmations.add_to_card(name, arguments, preview)
             return {"needs_confirmation": True, **preview}
 
-        # 3. confirm=true: only for the action previewed right before the customer's reply.
+        # 3. confirm=true: refused on the website (the button decides there); otherwise only
+        #    for the action previewed right before the customer's reply.
+        if confirmations.button:
+            raise ValueError(USE_THE_BUTTON)
         if not confirmations.take(action):
             raise ValueError(NOT_CONFIRMED)
-        result = {"done": True, **function(engine, user_id, **arguments, save=True)}
-        if name != "send_certificate" and "reservation_id" in arguments:
-            confirmations.changed.add(arguments["reservation_id"])
-        return result
+        return make_change(engine, user_id, confirmations, name, arguments)
 
     return handler
 

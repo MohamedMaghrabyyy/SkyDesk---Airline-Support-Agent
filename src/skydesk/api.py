@@ -5,7 +5,8 @@ GET  /demo-customers -> the 3 demo customers shown as buttons on the login page
 POST /demo-login     -> {token, name}, only for those 3 (no password needed)
 POST /signup  -> {token, name}
 POST /login   -> {token, name}
-POST /chat    (needs "Authorization: Bearer <token>") -> {answer}
+POST /chat    (needs "Authorization: Bearer <token>") -> {answer, confirmation}
+POST /confirm (needs the token) -> {answer, confirmation}: the customer pressed Confirm
 GET  /reservations (needs the token) -> {reservations, payment_methods} for the bookings panel
 
 Every chat message is traced in LangFuse: one "skydesk-chat" trace per message, with each
@@ -34,7 +35,7 @@ from sqlalchemy.exc import IntegrityError
 from skydesk.auth import (create_customer, create_token, current_user_id, find_customer,
                           password_is_right)
 from skydesk.bookings import my_bookings, policy_checks_on
-from skydesk.conversation import answer_message
+from skydesk.conversation import CardExpired, answer_message, confirm_card
 from skydesk.db import get_engine
 from skydesk.limits import DAY, HOUR, MINUTE, Limits
 
@@ -126,6 +127,12 @@ def check_auth_limit(request: Request) -> None:
                 "Too many login attempts. Please wait a minute and try again.")
 
 
+@dataclass
+class ConfirmRequest:
+    conversation_id: str
+    confirmation_id: str
+
+
 @app.get("/demo-customers")
 def demo_customers() -> list[dict]:
     return DEMO_CUSTOMERS
@@ -172,7 +179,25 @@ def reply(user_id: str, conversation_id: str, message: str) -> dict:
     # The session is customer + chat ID, like the chat store: two customers using the same
     # conversation_id must not show up as one session.
     with propagate_attributes(session_id=f"{user_id}:{conversation_id}", user_id=user_id):
-        return answer_message(conversations, engine, client, user_id, conversation_id, message)
+        return answer_message(conversations, engine, client, user_id, conversation_id, message,
+                              button=True)  # on the website, changes need the Confirm button
+
+
+@observe(as_type="agent", name="skydesk-confirm")
+def press_confirm(user_id: str, conversation_id: str, confirmation_id: str) -> dict:
+    with propagate_attributes(session_id=f"{user_id}:{conversation_id}", user_id=user_id):
+        conversation = conversations.get((user_id, conversation_id))
+        if conversation is None:
+            raise CardExpired("This chat has ended. Please start a new chat.")
+        return confirm_card(conversation, client, confirmation_id)
+
+
+def check_chat_limits(http: Request, user_id: str) -> None:
+    slow_down = "Too many messages. Please wait a minute and try again."
+    check_limit(("chat-ip", visitor(http)), CHAT_LIMITS, slow_down)
+    check_limit(("chat-user", user_id), CHAT_LIMITS, slow_down)
+    check_limit(("chat-everyone",), EVERYONE_CHAT_LIMITS,
+                "SkyDesk has had too many messages today. Please come back tomorrow.")
 
 
 def make_room(user_id: str, conversation_id: str) -> None:
@@ -202,11 +227,9 @@ def chat(request: ChatRequest, http: Request, user_id: str = Depends(current_use
     if chat and chat.confirmations.turn >= MAX_TURNS_PER_CHAT:
         raise HTTPException(status_code=429,
                             detail="This chat is full. Please start a new chat.")
-    slow_down = "Too many messages. Please wait a minute and try again."
-    check_limit(("chat-ip", visitor(http)), CHAT_LIMITS, slow_down)
-    check_limit(("chat-user", user_id), CHAT_LIMITS, slow_down)
-    check_limit(("chat-everyone",), EVERYONE_CHAT_LIMITS,
-                "SkyDesk has had too many messages today. Please come back tomorrow.")
+    if message.startswith("(Website:"):
+        raise HTTPException(status_code=422, detail="Please type your message in your own words.")
+    check_chat_limits(http, user_id)
     make_room(user_id, request.conversation_id)
     try:
         return reply(user_id, request.conversation_id, message)
@@ -222,3 +245,20 @@ def chat(request: ChatRequest, http: Request, user_id: str = Depends(current_use
 def reservations(user_id: str = Depends(current_user_id)) -> dict:
     # Like /chat: the customer comes only from the token, so nobody can list someone else's.
     return my_bookings(engine, user_id)
+
+
+@app.post("/confirm")
+def confirm(request: ConfirmRequest, http: Request,
+            user_id: str = Depends(current_user_id)) -> dict:
+    """The Confirm button: makes exactly the changes SkyDesk previewed in its latest reply.
+    Only this customer's chats (user_id from the token), and only that reply's card."""
+    check_chat_limits(http, user_id)  # it also costs a model call
+    try:
+        return press_confirm(user_id, request.conversation_id, request.confirmation_id)
+    except CardExpired as expired:
+        raise HTTPException(status_code=409, detail=str(expired))
+    except openai.APIError:
+        logger.exception("model call failed")
+        raise HTTPException(status_code=503,
+                            detail="SkyDesk couldn't answer just now. Please send that again.")
+

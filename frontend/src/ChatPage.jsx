@@ -11,9 +11,41 @@ const newChatId = () => crypto.randomUUID()
 const MAX_CHARS = 1000
 const SHOW_COUNT_FROM = 800
 
+const DECLINE_TEXT = "No, don't make that change."
+const CARD_STATUS = {
+  confirmed: 'Confirmed.',
+  declined: 'Not confirmed.',
+  expired: 'This confirmation has expired. Ask SkyDesk again if you still want it.',
+}
+
+// A SkyDesk reply that previewed changes comes with a card: the change's exact numbers (from
+// the code, not SkyDesk's words) and a Confirm button. Only a click makes the change.
+function ConfirmCard({ card, state, busy, onConfirm, onDecline }) {
+  return (
+    <div className={`confirm-card ${state}`} data-testid="confirm-card" data-state={state}>
+      {card.items.map((item, i) => (
+        <div key={i} className="confirm-item">
+          <p className="confirm-title">{item.title}</p>
+          <ul>{item.lines.map((line, j) => <li key={j}>{line}</li>)}</ul>
+        </div>
+      ))}
+      {state === 'open' ? (
+        <div className="confirm-actions">
+          <button onClick={onConfirm} disabled={busy} data-testid="confirm-button">Confirm</button>
+          <button className="secondary" onClick={onDecline} disabled={busy}
+                  data-testid="decline-button">No, don&apos;t</button>
+        </div>
+      ) : (
+        <p className="confirm-status" data-testid="confirm-status">{CARD_STATUS[state]}</p>
+      )}
+    </div>
+  )
+}
+
 export default function ChatPage({ session, onLogout }) {
   const [chatId, setChatId] = useState(newChatId)
-  const [messages, setMessages] = useState([])  // [{role: 'customer' | 'skydesk', text}]
+  // [{role: 'customer' | 'skydesk', text, confirmation?, cardState?: open|confirmed|declined|expired}]
+  const [messages, setMessages] = useState([])
   const [draft, setDraft] = useState('')
   const [thinking, setThinking] = useState(false)
   const [error, setError] = useState('')
@@ -54,35 +86,82 @@ export default function ChatPage({ session, onLogout }) {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages, thinking, error])
 
-  async function send(event) {
+  // SkyDesk's reply, with its Confirm card if it previewed a change
+  const skydeskMessage = ({ answer, confirmation }) => (
+    { role: 'skydesk', text: answer, confirmation, cardState: confirmation ? 'open' : undefined })
+
+  function setCardState(index, cardState) {
+    setMessages((old) => old.map((m, i) => (i === index ? { ...m, cardState } : m)))
+  }
+
+  function errorText(e) {
+    // Our limits (too long, too many messages, chat full, SkyDesk busy) explain themselves;
+    // anything else is a bug on our side.
+    const explained = [409, 422, 429, 503].includes(e.status) || !e.status
+    return explained ? e.message : 'Something went wrong on our side. Please send that again.'
+  }
+
+  async function send(event, preset) {
     event?.preventDefault()
-    const text = draft.trim()
+    const text = (preset ?? draft).trim()
     if (!text || thinking) return
-    setMessages((old) => [...old, { role: 'customer', text }])
-    setDraft('')
+    // a new message makes any open Confirm card expire (the server forgets it too)
+    setMessages((old) => [
+      ...old.map((m) => (m.cardState === 'open' ? { ...m, cardState: 'expired' } : m)),
+      { role: 'customer', text },
+    ])
+    if (preset === undefined) setDraft('')
     setError('')
     setThinking(true)
     try {
-      const { answer } = await callApi('/chat', {
+      const reply = await callApi('/chat', {
         method: 'POST', token: session.token, body: { conversation_id: chatId, message: text },
       })
-      setMessages((old) => [...old, { role: 'skydesk', text: answer }])
+      setMessages((old) => [...old, skydeskMessage(reply)])
     } catch (e) {
       if (e.status === 401) {
         onLogout('Your login has expired. Please log in again.')  // back to the login page
         return
       }
-      // Our limits (too long, too many messages, chat full, SkyDesk busy) explain themselves;
-      // anything else is a bug on our side.
-      const explained = [422, 429, 503].includes(e.status) || !e.status
-      setError(explained ? e.message : 'Something went wrong on our side. Please send that again.')
-      setDraft((typed) => typed || text)  // give the message back, unless they typed a new one
+      setError(errorText(e))
+      if (preset === undefined) setDraft((typed) => typed || text)  // give the message back
     } finally {
       setThinking(false)
       inputRef.current?.focus()
     }
     setLoadingBookings(true)
     refreshBookings()  // also after an error: a change may have gone through before it
+  }
+
+  async function confirmCard(index, card) {
+    if (thinking) return
+    setCardState(index, 'confirmed')
+    setError('')
+    setThinking(true)
+    try {
+      const reply = await callApi('/confirm', {
+        method: 'POST', token: session.token,
+        body: { conversation_id: chatId, confirmation_id: card.id },
+      })
+      setMessages((old) => [...old, skydeskMessage(reply)])
+    } catch (e) {
+      if (e.status === 401) {
+        onLogout('Your login has expired. Please log in again.')
+        return
+      }
+      setCardState(index, e.status === 409 ? 'expired' : 'open')  // 409: nothing was changed
+      setError(errorText(e))
+    } finally {
+      setThinking(false)
+      inputRef.current?.focus()
+    }
+    setLoadingBookings(true)
+    refreshBookings()
+  }
+
+  function declineCard(index) {
+    setCardState(index, 'declined')
+    send(null, DECLINE_TEXT)
   }
 
   function startNewChat() {
@@ -122,6 +201,11 @@ export default function ChatPage({ session, onLogout }) {
             <div key={i} className={`message ${message.role}`} data-testid="message"
                  data-role={message.role}>
               {message.role === 'skydesk' ? formatText(message.text) : <p>{message.text}</p>}
+              {message.confirmation && (
+                <ConfirmCard card={message.confirmation} state={message.cardState} busy={thinking}
+                             onConfirm={() => confirmCard(i, message.confirmation)}
+                             onDecline={() => declineCard(i)} />
+              )}
             </div>
           ))}
           {thinking && (

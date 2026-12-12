@@ -88,7 +88,14 @@ form p.small { margin: -4px 0 0; }
 .error { margin-top: 16px; background: var(--error-soft); color: var(--error); border-radius: 8px; padding: 10px 14px; }
 
 /* Chat page */
-.chat-page { max-width: 1200px; margin: 0 auto; padding: 16px 16px 24px; height: 100dvh; display: flex; flex-direction: column; gap: 12px; }
+/* The banner sits on top of every page; the page below it fills the rest of the screen. */
+.app { height: 100dvh; display: flex; flex-direction: column; }
+.app > main { flex: 1; min-height: 0; overflow-y: auto; }
+.demo-banner {
+  margin: 0; padding: 6px 16px; text-align: center; font-size: 13px;
+  background: var(--notice); border-bottom: 1px solid var(--notice-line); color: var(--text);
+}
+.chat-page { max-width: 1200px; margin: 0 auto; padding: 16px 16px 24px; height: 100%; width: 100%; display: flex; flex-direction: column; gap: 12px; }
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .topbar .brand { margin: 0; }
 .topbar-actions { display: flex; align-items: center; gap: 8px; }
@@ -102,6 +109,15 @@ form p.small { margin: -4px 0 0; }
 .message.skydesk { align-self: flex-start; background: var(--accent-soft); border-bottom-left-radius: 4px; }
 .message.customer { align-self: flex-end; background: var(--accent); color: var(--accent-text); border-bottom-right-radius: 4px; }
 .message.thinking { color: var(--muted); }
+.confirm-card { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.confirm-item + .confirm-item { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.message .confirm-title { font-weight: 600; }
+.confirm-card ul { margin: 4px 0 0; padding-left: 18px; }
+.confirm-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.confirm-actions button { padding: 6px 14px; }
+.message .confirm-status { margin-top: 8px; font-size: 13px; color: var(--muted); }
+.confirm-card.confirmed { border-color: var(--accent); }
+.confirm-card.expired, .confirm-card.declined { opacity: 0.75; }
 .dots::after { content: ""; animation: dots 1.2s steps(4) infinite; }
 @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
 @media (prefers-reduced-motion: reduce) { .dots::after { animation: none; content: "..."; } }
@@ -122,7 +138,7 @@ form p.small { margin: -4px 0 0; }
 .panel h2 { display: flex; justify-content: space-between; align-items: baseline; }
 .panel h3 { font-size: 0.95rem; margin: 18px 0 8px; }
 @media (max-width: 860px) {
-  .chat-page { height: auto; min-height: 100dvh; }
+  .chat-page { height: auto; min-height: 100%; }
   .workspace { grid-template-columns: 1fr; }
   .chat { height: 75dvh; flex: none; }
   .panel { overflow: visible; }
