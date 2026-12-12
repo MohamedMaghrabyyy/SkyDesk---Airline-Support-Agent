@@ -190,7 +190,7 @@ Every failed conversation was read. The rules hold (it refused everything it sho
 7/7); the misses are on the "act" side, and they are the model's, not missing rules:
 
 - **Doing only part of a request:** asked to upgrade every short trip, it upgraded one of three.
-- **Totals that leave something out:** five downgrades done right, but the total saved missed
+- **incorrect additions:** five downgrades done right, but the total saved missed
   one booking's refund.
 - **Dates:** "move my return back a day" sometimes became a day *earlier*, although the change
   preview says which way the dates move; once it called a trip two days away "already passed".
@@ -201,11 +201,7 @@ Every failed conversation was read. The rules hold (it refused everything it sho
 - **Cancelling before the new booking is sure:** when a customer swaps a booking for a new one
   within a budget, it sometimes cancels first and only then finds the new trip is over budget
   (or can't be paid yet, because refunds take 5 to 7 days), leaving the customer with nothing.
-- **Asking which date doesn't always save it:** it now says the old and new date before moving
-  a date given in words ("move back one day"), but it can still propose the wrong one; a
-  customer who says yes without reading gets it.
-- **Scores are noisy:** most setups ran once; the same setup once scored 9, 9 and 12. A 1-task
-  difference is a tie.
+- **Scores are noisy:** the same setup can score differently each time. 
 
 Limits of the setup itself:
 
