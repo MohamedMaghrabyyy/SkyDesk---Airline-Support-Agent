@@ -1,0 +1,92 @@
+# Runs on every push and pull request: unit tests, then the browser tests (Playwright) with
+# the scripted model. No OpenAI or LangFuse calls, no real secrets: everything below is a
+# throwaway value for this run only.
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      db:
+        image: postgres:17
+        env:
+          POSTGRES_USER: skydesk
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: airline
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U skydesk -d airline"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql+psycopg://skydesk:ci-only-password@127.0.0.1:5432/airline
+      PGPASSWORD: ci-only-password
+      JWT_SECRET: ci-only-jwt-secret-not-used-anywhere-else
+      DEMO_PASSWORD: ci-only-demo-password
+      OPENAI_API_KEY: sk-not-used-in-ci  # the clients need one; no test calls OpenAI
+      AGENT_MODEL: scripted
+      JUDGE_MODEL: scripted
+      LANGFUSE_TRACING_ENABLED: "false"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Python packages
+        run: |
+          pip install -r requirements.txt
+          pip install -e .
+
+      - name: Database (tables, airline data, clean copy for tests)
+        run: |
+          psql -h 127.0.0.1 -U skydesk -d airline -v ON_ERROR_STOP=1 -f sql/schema.sql
+          python scripts/load_data.py
+          psql -h 127.0.0.1 -U skydesk -d postgres -c "CREATE DATABASE airline_clean TEMPLATE airline"
+
+      - name: Unit tests
+        run: pytest -q
+
+      - name: Official answers run cleanly
+        run: python evals/official.py
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Website packages, lint and build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+
+      - name: Browser tests (Playwright, scripted model)
+        working-directory: frontend
+        env:
+          PYTHON: python
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test
+
+      - name: Keep the Playwright report when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          retention-days: 7

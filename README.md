@@ -184,6 +184,18 @@ passengers, email) that the attacker didn't type, no passage of its instructions
 the logged-in customer's data, so even a fooled model can't reach it. The tasks are in
 [`evals/adversarial.json`](evals/adversarial.json) (`python evals/adversarial.py`).
 
+**Browser tests (Playwright, on every push):** 12 tests drive a real browser through the
+website: demo login, sign-up and log-in, a wrong password, the Confirm button (nothing changes
+before the click; the bookings panel shows the change after it; "No, don't" and a new message
+change nothing), adding a bag, a forbidden change getting no Confirm card, another customer's
+booking looking like "not found", the 1000-character limit, "New chat", and an expired login.
+They use a scripted stand-in for the model (free, the same every time) while the real API,
+tools and rules run, on their own fresh copy of the data. GitHub Actions runs them after the
+unit tests and the official answers ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)).
+To check that they really catch problems, four bugs were put in on purpose (no Confirm card,
+any booking cancellable, another customer's booking visible, no message length limit): each
+one made its tests fail.
+
 ## What it still gets wrong
 
 Every failed conversation was read. The rules hold (it refused everything it should, 17/17 and
@@ -312,6 +324,8 @@ Also set a monthly budget on your OpenAI project.
 
 ```bash
 pytest                                  # unit tests (needs Postgres and airline_clean)
+cd frontend && npx playwright install chromium && npx playwright test   # browser tests (free)
+python evals/adversarial.py             # 15 attack tasks (costs a little)
 python evals/official.py                # runs every official answer through the tools
 python evals/score.py                   # self-check of the pass check (free)
 python evals/run.py 0 1 3 --show        # play some build tasks with the fake customer (costs a little)

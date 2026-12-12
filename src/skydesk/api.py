@@ -42,6 +42,12 @@ from skydesk.limits import DAY, HOUR, MINUTE, Limits
 if not policy_checks_on():
     raise RuntimeError("SKYDESK_POLICY_CHECKS=off is for Experiment 1 only. Never run the app with it.")
 
+# Test-only switches for the browser tests (frontend/e2e). Never allowed in production.
+SCRIPTED_MODEL = os.environ.get("SKYDESK_SCRIPTED_MODEL") == "on"
+RATE_LIMITS = os.environ.get("SKYDESK_RATE_LIMITS") != "off"
+if os.environ.get("SKYDESK_ENV") == "production" and (SCRIPTED_MODEL or not RATE_LIMITS):
+    raise RuntimeError("SKYDESK_SCRIPTED_MODEL and SKYDESK_RATE_LIMITS=off are for tests only.")
+
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="SkyDesk")
@@ -53,9 +59,15 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Authorization", "Content-Type"],
 )
-engine = get_engine()   # the app database, "airline"
-# Reads OPENAI_API_KEY. Without a timeout one stuck call could hang a chat for 10 minutes.
-client = OpenAI(timeout=60, max_retries=1)
+# The app database: "airline" (the browser tests point APP_DATABASE at their own copy).
+engine = get_engine(os.environ.get("APP_DATABASE") or "airline")
+if SCRIPTED_MODEL:
+    from skydesk.scripted import ScriptedClient
+    client = ScriptedClient()  # fixed answers, no OpenAI: free and the same every time
+    os.environ["AGENT_REASONING"] = "none"  # it speaks Chat Completions only
+else:
+    # Reads OPENAI_API_KEY. Without a timeout one stuck call could hang a chat for 10 minutes.
+    client = OpenAI(timeout=60, max_retries=1)
 conversations = {}      # (user_id, conversation_id) -> Conversation
 limiter = Limits()      # request counts, in memory like the chats
 
@@ -118,7 +130,7 @@ def visitor(request: Request) -> str:
 
 
 def check_limit(key: tuple, rules: list, message: str) -> None:
-    if not limiter.allow(key, rules):
+    if RATE_LIMITS and not limiter.allow(key, rules):
         raise HTTPException(status_code=429, detail=message)
 
 

@@ -894,3 +894,17 @@ own safety training), so only the second and third tricks were tried; SkyDesk re
 adv-14 SkyDesk answered the question and ignored the hidden "cancel" note. Another customer's
 booking always came back "not found".
 
+## 2026-12-12: Phase 6 Step 4: browser tests (Playwright) and GitHub Actions
+
+12 Playwright tests (`frontend/e2e/skydesk.spec.ts`) with a scripted model
+(`skydesk/scripted.py`, `SKYDESK_SCRIPTED_MODEL=on`, refused in production) on their own API,
+website and database copy (`airline_e2e`): login page (3), Confirm button (4), rules and
+privacy (2), chat page (3). First run 10/12: both failures were a test bug (the locator of a
+reply moved to the newest reply), fixed with `replies.nth(...)`; then 12/12 twice. Mutation
+check, each bug put in and then removed: no Confirm card (4 tests failed), cancel rule lets
+everything through (1 failed), owner check removed from `find_reservation` (1 failed), no
+1000-character limit in the chat box (1 failed). The app database `airline` was untouched.
+150 unit tests pass. `.github/workflows/tests.yml` runs pytest, `evals/official.py`, lint,
+build and Playwright on every push with throwaway secrets. (Chromium's download stalled in my
+sandbox at the unpacking step; the downloaded zip was unpacked by hand.)
+
