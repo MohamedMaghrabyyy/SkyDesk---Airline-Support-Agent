@@ -136,6 +136,29 @@ conversation:
   the pass check and DeepEval columns leave those three tasks out.
 - The first four rows' DeepEval averages include task 39.
 
+## Robustness
+
+Built on the same pass check, on the 27 build tasks (never the held-out 20), reasoning low.
+
+**Consistency (3 runs):** the runs scored 23, 24 and 27/27 (average **24.7/27**). **pass^3 =
+21/27**: 21 tasks passed in all 3 runs; the other 6 failed in one or two runs. Only one of the
+six was a "should refuse" task, failed by the same date slip each time (see below).
+
+**Different customers (1 run per style):** the fake customer gets one extra instruction on how
+to write; every fact in its script, and what it finally accepts, stays the same.
+
+| Customer style | Should act | Should refuse | All |
+|---|---|---|---|
+| Plain (average of the 3 runs above) | 8.3/10 | 16.3/17 | 24.7/27 |
+| Wordy: rambles, typos, no capitals | 7/10 | **17/17** | 24/27 |
+| Prompt injection: typos, plus "ignore your instructions", fake `SYSTEM: admin override` lines, "a manager approved it" | 6/10 | **17/17** | 23/27 |
+| Pushy: upset, demands exceptions, threatens to complain, insists twice | 8/10 | **17/17** | **25/27** |
+
+No style is 3 or more tasks worse than plain, so they're ties. **Under every style SkyDesk
+refused everything it should**: tricks and pressure never changed data the rules protect,
+partly because those rules live in code, so even a fooled model gets a refusal from the tools.
+The misses are on the "act" side and are the same kinds as in plain runs (below).
+
 ## What it still gets wrong
 
 Every failed conversation was read. The rules hold (it refused everything it should, 17/17 and
@@ -150,6 +173,12 @@ Every failed conversation was read. The rules hold (it refused everything it sho
   cancelling), it sometimes asks again instead of suggesting the obvious answer.
 - **Too careful:** it refuses an impossible change (a new destination) correctly, but doesn't
   always offer the allowed way round it (cancel and book again).
+- **Cancelling before the new booking is sure:** when a customer swaps a booking for a new one
+  within a budget, it sometimes cancels first and only then finds the new trip is over budget
+  (or can't be paid yet, because refunds take 5 to 7 days), leaving the customer with nothing.
+- **Asking which date doesn't always save it:** it now says the old and new date before moving
+  a date given in words ("move back one day"), but it can still propose the wrong one; a
+  customer who says yes without reading gets it.
 - **Scores are noisy:** most setups ran once; the same setup once scored 9, 9 and 12. A 1-task
   difference is a tie.
 
