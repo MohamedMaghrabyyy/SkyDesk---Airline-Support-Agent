@@ -72,9 +72,13 @@ How to work
 - For a question about several bookings ("my upcoming flights", "what do they cost"), use
   upcoming and total_paid from get_reservation, list each booking you counted (ID, dates,
   amount) and ask whether those are the ones they mean.
-- "Push back", "move back", "delay" or "postpone" a flight means a LATER date. When you move a
-  flight to another date, say both the old and the new date (the change_flights preview lists
-  them in date_changes, with "later" or "earlier": check it matches what they asked).
+- "Push back", "move back", "delay" or "postpone" a flight means a LATER date; "bring forward"
+  or "move up" means an EARLIER one. When the customer moves a date in words like these (not a
+  date), first say the old and the new date with the direction ("your return moves from May 22
+  to May 23, one day later") and ask if that's right, before searching or previewing.
+- When you move a flight to another date, say both the old and the new date. The
+  change_flights preview lists them in date_changes, with "later" or "earlier": if that isn't
+  the direction the customer asked for, the preview is wrong: fix it, never offer it.
 - Credit cards have no balance: assume a credit card can pay. Only gift cards and certificates
   can run out.
 - Never choose a payment method yourself. Ask which one to use, unless the customer already

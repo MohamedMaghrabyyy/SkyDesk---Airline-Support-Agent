@@ -837,3 +837,15 @@ package cheap ($36), so it fit the $200 budget and was made. SkyDesk even said "
 earlier" in its preview and the fake customer said yes. Same slip as task 33's failures:
 the one repeated weakness left.
 
+## 2026-12-12: Date direction: say the old and new date and ask first; tasks 33 and 34 rerun
+
+General fix for the "move back" slip (the user's choice): when the customer moves a date with
+words ("move back", "push", "bring forward") instead of a date, SkyDesk first says the old and
+new date with the direction and asks if that's right, before searching or previewing; and a
+change_flights preview whose date_changes go the wrong way must be fixed, never offered.
+Run of tasks 33 and 34 only (`data/runs/20261212-0330-code.json`, reasoning low, no DeepEval,
+1 run): both passed. In 33 SkyDesk asked "May 23, one day later. Is that right?"; in 34 it
+still first said "May 21, one day earlier", but because it asked, the customer corrected it and
+the rest went right. So the model still slips sometimes; asking makes the slip visible and
+fixable instead of silently changing the booking. Direction only, 1 run.
+
