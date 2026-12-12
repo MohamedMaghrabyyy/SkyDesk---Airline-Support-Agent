@@ -80,7 +80,7 @@ score SkyDesk fairly. SkyDesk was not changed to pass them:
 | Task | Why it's left out |
 |---|---|
 | 39 | The answer key cancels an insured economy booking for a reason the insurance doesn't cover, which the policy forbids. We follow the policy. |
-| 7 | The answer key uses a loophole the policy allows (upgrade basic economy to business, then cancel), but the fake customer only asks for it if SkyDesk says the exact words "basic economy". |
+| 7 | The answer key uses a loophole the policy allows (upgrade basic economy to business, then cancel), but the task's evaluation points to preventing it which would be against the policy. Fake customer only asks for it if SkyDesk says the exact words "basic economy". |
 | 21 | The script asks to pay with "the gift card with the smallest balance" ($6, too little to pay), but the answer key pays with a different one ($113). |
 
 ### Pass check (the score)
