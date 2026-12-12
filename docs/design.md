@@ -1731,6 +1731,8 @@ Add a `.dockerignore` with `.env`, `.venv`, `.git`, `data` and `frontend`. Run o
 
 **Step 8. Write the README.** What it does, a diagram, a LangFuse screenshot, both experiments, the two final numbers, what it still gets wrong, how to run it, and credit for tau2-bench.
 
+**As built (2026-12-12):** done, with a Mermaid diagram (GitHub draws it), the Confirm button, a "what it still gets wrong" section from the reading passes, and full build-and-run steps; no live link, since deployment was dropped. The LangFuse screenshot is added by hand (`docs/images/langfuse-trace.png`).
+
 **Phase 5 is done when** someone else can open the link, log in, and argue with your airline.
 
 ---

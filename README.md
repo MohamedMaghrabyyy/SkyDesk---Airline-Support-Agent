@@ -12,6 +12,24 @@ so a pushy customer can't talk SkyDesk into something the rules forbid.
 
 ## How it works
 
+```mermaid
+flowchart LR
+    C([Customer]) -->|types| W[Website<br/>React]
+    W -->|"/chat, /confirm<br/>(login token)"| A[API<br/>FastAPI]
+    A --> S[SkyDesk agent loop]
+    S <-->|"talks, picks tools"| M[(OpenAI model)]
+    S -->|tool calls| T[Tools + rules in code<br/>bookings.py, rules.py]
+    T -->|"result or refusal"| S
+    T <--> D[(PostgreSQL<br/>flights, bookings,<br/>airports, payments)]
+    W -->|"/reservations"| A
+    A -. traces .-> L[LangFuse]
+```
+
+One customer message goes: website → API → SkyDesk, which asks the model what to do. The model
+answers in words or asks for tools; the tools check the rules, do the math and read or change
+the database, and SkyDesk loops until it has a reply. Changes are only previewed until the
+customer presses **Confirm**.
+
 - **Tools, not free text:** SkyDesk uses OpenAI tool calling with 14 tools: 8 that look things
   up (profile, booking, airports by city, flight search, dates with flights, flight status, a
   calculator, hand-over to a human) and 6 that change things (book, change flights, add bags,
@@ -19,9 +37,11 @@ so a pushy customer can't talk SkyDesk into something the rules forbid.
 - **Rules in code:** `rules.py` holds the policy as small pure functions (who may cancel, what
   may change, bag allowance, payment limits). A refused action comes back to SkyDesk as a plain
   reason it explains to the customer.
-- **Confirmation guard:** every change is previewed first (`confirm=false`) and only runs
-  (`confirm=true`) if the customer said yes to that exact preview. Asking again can never
-  change anything by accident.
+- **Confirm button:** every change is previewed first and changes nothing. On the website the
+  reply comes with a card showing the preview's exact numbers (written by code, not by the
+  model) and a **Confirm** button; only that click makes the change, so SkyDesk can't act on an
+  unclear reply or a "no". (The evals, where a fake customer types, keep a typed "yes": the
+  change only runs if it is exactly the action previewed right before the customer's reply.)
 - **Code does comparisons:** flight search (one airport or several, e.g. all of New York)
   returns whole trips with totals, the fastest option and the cheapest per cabin; bookings show the bag allowance, cancellation rule and the
   original payment method. SkyDesk reads these instead of working them out.
@@ -35,7 +55,12 @@ so a pushy customer can't talk SkyDesk into something the rules forbid.
   updates after every reply, so you can watch a booking change while you chat.
 - **Protection:** message length, per-chat and per-visitor limits, and a time limit on every
   model call.
-- **Tracing:** every chat message and tool call is traced in LangFuse.
+- **Tracing:** every chat message is one LangFuse trace, with each model call and each tool run
+  inside it (what was asked, what came back, time and cost).
+
+<!-- LangFuse screenshot: save it as docs/images/langfuse-trace.png, then replace this comment with:
+![A SkyDesk chat message traced in LangFuse](docs/images/langfuse-trace.png)
+-->
 
 ## Results
 
@@ -109,6 +134,33 @@ conversation:
 - Cost and reply time are averages over every conversation of the run (tasks 39, 7 and 21 included);
   the pass check and DeepEval columns leave those three tasks out.
 - The first four rows' DeepEval averages include task 39.
+
+## What it still gets wrong
+
+Every failed conversation was read. The rules hold (it refused everything it should, 17/17 and
+7/7); the misses are on the "act" side, and they are the model's, not missing rules:
+
+- **Doing only part of a request:** asked to upgrade every short trip, it upgraded one of three.
+- **Totals that leave something out:** five downgrades done right, but the total saved missed
+  one booking's refund.
+- **Dates:** "move my return back a day" sometimes became a day *earlier*, although the change
+  preview says which way the dates move; once it called a trip two days away "already passed".
+- **Repeating a question:** when the customer says "I don't know" (e.g. the reason for
+  cancelling), it sometimes asks again instead of suggesting the obvious answer.
+- **Too careful:** it refuses an impossible change (a new destination) correctly, but doesn't
+  always offer the allowed way round it (cancel and book again).
+- **Scores are noisy:** most setups ran once; the same setup once scored 9, 9 and 12. A 1-task
+  difference is a tie.
+
+Limits of the setup itself:
+
+- **The benchmark:** three build tasks are left out (their answer keys disagree with the policy
+  or the task script, see Results); all flights are in May 2024 and the app's clock is fixed at
+  May 15, 2024, 15:00.
+- **One small model everywhere:** SkyDesk, the fake customer and the DeepEval judge all use the
+  same low-cost model, so the fake customer sometimes answers oddly and the judge is generous.
+- **Demo-grade server:** chats and rate-limit counts live in memory (lost on restart, one
+  worker only); `load_data.py` resets all data, including sign-ups.
 
 ## Tech stack
 
