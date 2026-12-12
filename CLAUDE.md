@@ -15,7 +15,7 @@ SkyDesk is an airline support chatbot for a fake airline (the agent itself is ca
 **README** (done early, for GitHub; the user also edits it there, so `git pull` before editing): description, how it works, two results tables (pass check; DeepEval + cost + reply time read from LangFuse, with why argument correctness isn't accurate), build steps. The user chose to leave the 25/29 run out of it. Never claim runs that didn't happen (e.g. "3 runs each").
 
 **Next steps (start here in a new chat):**
-1. **Phase 5 is done** except the LangFuse screenshot the user takes (save as `docs/images/langfuse-trace.png`; the README has a comment where it goes). **No deployment (the user's choice, 2026-12-12):** Step 6 and the live link are dropped (if it ever comes back: daily `load_data.py` reset, uvicorn `--proxy-headers`, `AGENT_REASONING=low` on the host). Check the user set the OpenAI spending cap.
+1. **Phase 5 is done** (the README shows the LangFuse screenshot, `docs/images/langfuse-trace.png`). **No deployment (the user's choice, 2026-12-12):** Step 6 and the live link are dropped (if it ever comes back: daily `load_data.py` reset, uvicorn `--proxy-headers`, `AGENT_REASONING=low` on the host). Check the user set the OpenAI spending cap.
 2. **Phase 6, robustness** (after launch): pass^3, reworded-request styles, our own attack tasks, Playwright in CI (see "Evaluation rules").
 3. **Optional loose ends:** run task 42 three times (is the "ask which bookings they mean" instruction making SkyDesk too careful?); 3-run sets of build 27 and held-out 20 on the current code (overlaps Phase 6 Step 1); the tests notebook the user wants at the end; delete old plumbing runs in LangFuse (`skydesk-build-30`; local files are in `data/runs/discarded/`).
 

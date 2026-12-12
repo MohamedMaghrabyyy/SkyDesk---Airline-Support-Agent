@@ -58,9 +58,10 @@ customer presses **Confirm**.
 - **Tracing:** every chat message is one LangFuse trace, with each model call and each tool run
   inside it (what was asked, what came back, time and cost).
 
-<!-- LangFuse screenshot: save it as docs/images/langfuse-trace.png, then replace this comment with:
-![A SkyDesk chat message traced in LangFuse](docs/images/langfuse-trace.png)
--->
+![A SkyDesk chat traced in LangFuse: each message is a trace, with its model calls and tool runs inside, their time and cost](docs/images/langfuse-trace.png)
+
+*One chat in LangFuse: every customer message is a `skydesk-chat` trace, with its model calls
+(`OpenAI-generation`, time and cost) and tool runs (here `get_my_profile` and what it returned).*
 
 ## Results
 
