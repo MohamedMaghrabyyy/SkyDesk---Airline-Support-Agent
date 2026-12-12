@@ -67,11 +67,21 @@ customer presses **Confirm**.
 
 A task passes only if **the database ends up exactly as the official answer leaves it** and
 SkyDesk said the required facts. This is checked by code, not by an LLM. A fake customer (an
-LLM playing the task's script) does the chatting. Tasks: 27 build tasks for tuning (10 where
-SkyDesk should act, 17 where it should refuse; left out: task 39, whose answer key breaks the
-policy; task 7, a valid policy loophole the fake customer only asks for when SkyDesk says the
-exact words "basic economy"; task 21, whose answer key pays with a different gift card than the
-"smallest balance" one the script asks for) and 20 held-out tasks (13 act, 7 refuse) kept unseen until the final runs.
+LLM playing the task's script) does the chatting.
+
+| Task set | Tasks | Should act | Should refuse | Used for |
+|---|---|---|---|---|
+| Build | 27 | 10 | 17 | Tuning SkyDesk |
+| Held-out | 20 | 13 | 7 | The honest score: never seen until the final runs |
+
+**Three build tasks are left out** (the benchmark's build split has 30), because they can't
+score SkyDesk fairly. SkyDesk was not changed to pass them:
+
+| Task | Why it's left out |
+|---|---|
+| 39 | The answer key cancels an insured economy booking for a reason the insurance doesn't cover, which the policy forbids. We follow the policy. |
+| 7 | The answer key uses a loophole the policy allows (upgrade basic economy to business, then cancel), but the fake customer only asks for it if SkyDesk says the exact words "basic economy". |
+| 21 | The script asks to pay with "the gift card with the smallest balance" ($6, too little to pay), but the answer key pays with a different one ($113). |
 
 ### Pass check (the score)
 
@@ -185,7 +195,7 @@ Every failed conversation was read. The rules hold (it refused everything it sho
 Limits of the setup itself:
 
 - **The benchmark:** three build tasks are left out (their answer keys disagree with the policy
-  or the task script, see Results); all flights are in May 2024 and the app's clock is fixed at
+  or the task script; see the table under Results); all flights are in May 2024 and the app's clock is fixed at
   May 15, 2024, 15:00.
 - **One small model everywhere:** SkyDesk, the fake customer and the DeepEval judge all use the
   same low-cost model, so the fake customer sometimes answers oddly and the judge is generous.
